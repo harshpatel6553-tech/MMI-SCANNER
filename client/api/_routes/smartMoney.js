@@ -1,4 +1,5 @@
 import { fetchStocksFromYahooFallback } from '../_lib/stocksFallback.js';
+import { fetchVmJson } from '../_lib/upstream.js';
 
 function computeServerlessSmartMoney(stocks) {
   const valid = stocks.filter((s) => s && s.indexName !== 'INDEX' && s.price > 0);
@@ -81,10 +82,15 @@ function computeServerlessSmartMoney(stocks) {
   const sumFlow = totalInflowCr + totalOutflowCr;
   const ratio = sumFlow > 0 ? Number(((totalInflowCr / sumFlow) * 100).toFixed(1)) : 50;
   const marketPhase =
-    ratio >= 65 ? 'HEAVY_ACCUMULATION' :
-    ratio >= 54 ? 'SELECTIVE_BUYING' :
-    ratio <= 35 ? 'HEAVY_LIQUIDATION' :
-    ratio <= 46 ? 'SELECTIVE_DISTRIBUTION' : 'NEUTRAL_ROTATION';
+    ratio >= 65
+      ? 'HEAVY_ACCUMULATION'
+      : ratio >= 54
+      ? 'SELECTIVE_BUYING'
+      : ratio <= 35
+      ? 'HEAVY_LIQUIDATION'
+      : ratio <= 46
+      ? 'SELECTIVE_DISTRIBUTION'
+      : 'NEUTRAL_ROTATION';
 
   const sectorRotation = [];
   for (const [sector, val] of sectorMap.entries()) {
@@ -97,7 +103,16 @@ function computeServerlessSmartMoney(stocks) {
       netFlowCr: sNet,
       advancing: val.advancing,
       declining: val.declining,
-      sentiment: sNet > 200 ? 'STRONG_ACCUMULATION' : sNet > 30 ? 'MILD_INFLOW' : sNet < -200 ? 'HEAVY_DISTRIBUTION' : sNet < -30 ? 'MILD_OUTFLOW' : 'NEUTRAL',
+      sentiment:
+        sNet > 200
+          ? 'STRONG_ACCUMULATION'
+          : sNet > 30
+          ? 'MILD_INFLOW'
+          : sNet < -200
+          ? 'HEAVY_DISTRIBUTION'
+          : sNet < -30
+          ? 'MILD_OUTFLOW'
+          : 'NEUTRAL',
       topAccumulator: sorted[0]?.flowCr > 0 ? sorted[0].symbol : '-',
       topDistributor: sorted[sorted.length - 1]?.flowCr < 0 ? sorted[sorted.length - 1].symbol : '-',
     });
@@ -136,7 +151,7 @@ function computeServerlessSmartMoney(stocks) {
   };
 }
 
-export default async function handler(req, res) {
+export default async function handleSmartMoney(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
@@ -144,20 +159,9 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  try {
-    const upstreamUrl = 'https://35.226.242.164.sslip.io/api/smart-money/flow';
-    const upstream = await fetch(upstreamUrl, {
-      signal: AbortSignal.timeout(1500),
-      headers: { Accept: 'application/json' },
-    });
-    if (upstream.ok) {
-      const data = await upstream.json();
-      if (data?.status === 'success' && data?.data) {
-        return res.status(200).json(data);
-      }
-    }
-  } catch {
-    // Primary VM offline -> compute live from Yahoo Spark stocks
+  const vmData = await fetchVmJson('/api/smart-money/flow', { timeoutMs: 2500 });
+  if (vmData?.status === 'success' && vmData?.data) {
+    return res.status(200).json(vmData);
   }
 
   try {
