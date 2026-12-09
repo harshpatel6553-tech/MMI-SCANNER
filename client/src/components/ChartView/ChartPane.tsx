@@ -13,6 +13,7 @@ import {
 } from 'lightweight-charts';
 import type { StockData } from '../../types';
 import { formatVolume } from '../../utils/formatters';
+import { fetchApi } from '../../utils/apiClient';
 import { StockLogo } from '../common/StockLogo';
 import { isMarketOpen } from '../../utils/marketHours';
 import { AnimatedEmoji } from '../common/AnimatedEmoji';
@@ -509,40 +510,35 @@ export function ChartPane({
     setFetchError(null);
     setHoverOhlc(null);
 
-    const apiBase = getApiBase();
     const query = `tf=${encodeURIComponent(tfVal)}${rangeVal ? `&range=${encodeURIComponent(rangeVal)}` : ''}`;
-
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const candidateUrls = [
-      `${apiBase}/api/stocks/chart/${cleanSym}?${query}`,
-      `/api/chart?symbol=${encodeURIComponent(cleanSym)}&${query}`,
-      isLocal ? `/api/stocks/chart/${cleanSym}?${query}` : '',
-    ].filter(Boolean);
-    const endpoints = Array.from(new Set(candidateUrls));
-
     let candlesResult: Candle[] | null = null;
 
-    for (const url of endpoints) {
-      let timer: any = null;
-      try {
-        const controller = new AbortController();
-        timer = setTimeout(() => controller.abort(), 8000);
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timer);
+    try {
+      const res = await fetchApi(`/api/stocks/chart/${cleanSym}?${query}`, { timeoutMs: 7000 });
+      if (res.ok) {
+        const ctype = res.headers.get('content-type') || '';
+        if (ctype.includes('application/json')) {
+          const json = await res.json();
+          if (Array.isArray(json.candles) && json.candles.length > 0) {
+            candlesResult = json.candles;
+          }
+        }
+      }
+    } catch {
+      // Fallback to /api/chart directly
+    }
 
+    if (!candlesResult) {
+      try {
+        const res = await fetch(`/api/chart?symbol=${encodeURIComponent(cleanSym)}&${query}`);
         if (res.ok) {
-          const ctype = res.headers.get('content-type') || '';
-          if (ctype.includes('application/json')) {
-            const json = await res.json();
-            if (Array.isArray(json.candles) && json.candles.length > 0) {
-              candlesResult = json.candles;
-              break;
-            }
+          const json = await res.json();
+          if (Array.isArray(json.candles) && json.candles.length > 0) {
+            candlesResult = json.candles;
           }
         }
       } catch {
-        if (timer) clearTimeout(timer);
-        // try next endpoint
+        // Handled below
       }
     }
 

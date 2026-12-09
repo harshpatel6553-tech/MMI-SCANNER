@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { fetchApi } from '../../utils/apiClient';
 import './AIChat.css';
 
 interface ChatMessage {
@@ -8,8 +9,6 @@ interface ChatMessage {
   timestamp: Date;
   error?: boolean;
 }
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const QUICK_PROMPTS = [
   '⚡ Volume spikes now',
@@ -75,7 +74,7 @@ export function AIChat() {
 
   // Check AI status on mount
   useEffect(() => {
-    fetch(`${API_BASE}/api/ai/status`)
+    fetchApi('/api/ai/status', { timeoutMs: 4000 })
       .then(r => r.json())
       .then(d => { if (d.liveStocksInContext) setLiveStocks(d.liveStocksInContext); })
       .catch(() => {});
@@ -109,7 +108,7 @@ export function AIChat() {
       // Extract potential stock symbols from message (3-15 uppercase chars)
       const symbolMatches = text.match(/\b[A-Z]{3,15}\b/g) || [];
 
-      const response = await fetch(`${API_BASE}/api/ai/chat`, {
+      const response = await fetchApi('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -117,6 +116,7 @@ export function AIChat() {
           history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
           symbols: symbolMatches,
         }),
+        timeoutMs: 8000,
       });
 
       const data = await response.json();
@@ -127,7 +127,7 @@ export function AIChat() {
 
       const assistantMsg: ChatMessage = {
         role: 'assistant',
-        content: data.response,
+        content: data.response || data.reply || 'No response received.',
         timestamp: new Date(),
       };
       setMessages(prev => [...prev, assistantMsg]);

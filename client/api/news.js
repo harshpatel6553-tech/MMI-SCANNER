@@ -1,9 +1,30 @@
-import { XMLParser } from 'fast-xml-parser';
+// Zero-dependency RSS parser to avoid missing package errors on Vercel serverless
+function extractTag(block, tagName) {
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'i');
+  const m = block.match(re);
+  if (!m) return '';
+  let val = m[1].trim();
+  const cdata = val.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i);
+  if (cdata) val = cdata[1];
+  return val.trim();
+}
 
-const xmlParser = new XMLParser({
-  ignoreAttributes: false,
-  cdataPropName: '__cdata'
-});
+function parseRssItems(xml) {
+  const items = [];
+  const itemMatches = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
+  for (const block of itemMatches) {
+    items.push({
+      title: extractTag(block, 'title'),
+      description: extractTag(block, 'description'),
+      'content:encoded': extractTag(block, 'content:encoded'),
+      link: extractTag(block, 'link'),
+      guid: extractTag(block, 'guid'),
+      pubDate: extractTag(block, 'pubDate'),
+    });
+  }
+  return items;
+}
 
 let newsCache = [];
 let lastFetchTime = 0;
@@ -242,9 +263,7 @@ export default async function handler(req, res) {
           const xml = await upstream.text();
           if (!xml || !xml.includes('<rss')) continue;
 
-          const parsed = xmlParser.parse(xml);
-          const rawItems = parsed?.rss?.channel?.item || [];
-          const items = Array.isArray(rawItems) ? rawItems : [rawItems];
+          const items = parseRssItems(xml);
 
           if (items.length === 0) continue;
 

@@ -4,8 +4,25 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const rawSymbol = (req.query.symbol || req.query.sym || 'RELIANCE').toUpperCase();
-  const yfSymbol = rawSymbol.endsWith('.NS') ? rawSymbol : `${rawSymbol}.NS`;
+  const INDEX_MAP = {
+    'NIFTY': '^NSEI',
+    'NIFTY 50': '^NSEI',
+    'NIFTY50': '^NSEI',
+    'BANKNIFTY': '^NSEBANK',
+    'BANK NIFTY': '^NSEBANK',
+    'NIFTY BANK': '^NSEBANK',
+    'SENSEX': '^BSESN',
+    'BSE SENSEX': '^BSESN',
+    'FINNIFTY': '^CNXFIN',
+    'NIFTY FIN SERVICE': '^CNXFIN',
+    'MIDCPNIFTY': '^NSEMDCP50',
+    'NIFTY MIDCAP 50': '^NSEMDCP50',
+    'NIFTY 500': '^CRSLDX',
+    'INDIA VIX': '^INDIAVIX',
+  };
+
+  const rawSymbol = String(req.query.symbol || req.query.sym || 'RELIANCE').trim().toUpperCase();
+  const yfSymbol = INDEX_MAP[rawSymbol] || (rawSymbol.startsWith('^') || rawSymbol.endsWith('.NS') || rawSymbol.endsWith('.BO') ? rawSymbol : `${rawSymbol}.NS`);
 
   const tf = req.query.tf || '1D';
   const rangeKey = req.query.range;

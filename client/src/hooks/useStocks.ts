@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSocketContext } from '../context/SocketContext';
+import { fetchApi } from '../utils/apiClient';
 import type { StockData, FilterOptions, SortField, SortOrder } from '../types';
 
 export function useStocks(
@@ -96,28 +97,14 @@ export function useStocks(
     });
   }, []);
 
-const getStockApiUrl = (baseUrl: string) => {
-  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-  return isLocal ? '/api/stocks' : `${baseUrl}/api/stocks`;
-};
-
   // 3. Instant REST snapshot fetch on mount (Zero-Wait initial render)
   useEffect(() => {
     let isMounted = true;
 
     const fetchInitial = async () => {
       try {
-        const socketUrl = import.meta.env.VITE_SOCKET_URL || 'https://35.226.242.164.sslip.io';
-        const baseUrl = socketUrl.endsWith('/') ? socketUrl.slice(0, -1) : socketUrl;
-        const targetUrl = getStockApiUrl(baseUrl);
-
-        let res = await fetch(targetUrl).catch(() => null);
-        if (!res || !res.ok) {
-          const fallbackUrl = targetUrl.startsWith('http') ? '/api/stocks' : `${baseUrl}/api/stocks`;
-          res = await fetch(fallbackUrl).catch(() => null);
-        }
-
-        if (res && res.ok) {
+        const res = await fetchApi('/api/stocks', { timeoutMs: 6000, preferVm: Boolean(socket?.connected) });
+        if (res.ok) {
           const json = await res.json();
           const list: StockData[] = Array.isArray(json) ? json : (json?.data || []);
           if (isMounted && list.length > 0) {
@@ -125,7 +112,7 @@ const getStockApiUrl = (baseUrl: string) => {
           }
         }
       } catch {
-        // Fallback error ignored; socket will supply feed
+        // Fallback error ignored; socket/heartbeat will supply feed
       }
     };
 
@@ -134,7 +121,7 @@ const getStockApiUrl = (baseUrl: string) => {
     return () => {
       isMounted = false;
     };
-  }, [handleUpdate]);
+  }, [handleUpdate, socket?.connected]);
 
   // 4. WebSocket Event Handlers with automatic index subscription
   useEffect(() => {
@@ -167,17 +154,8 @@ const getStockApiUrl = (baseUrl: string) => {
       // If no live socket tick arrived in last 5.5 seconds, fetch fresh REST state
       if (now - lastUpdateRef.current > 5500) {
         try {
-          const socketUrl = import.meta.env.VITE_SOCKET_URL || 'https://35.226.242.164.sslip.io';
-          const baseUrl = socketUrl.endsWith('/') ? socketUrl.slice(0, -1) : socketUrl;
-          const targetUrl = getStockApiUrl(baseUrl);
-
-          let res = await fetch(targetUrl).catch(() => null);
-          if (!res || !res.ok) {
-            const fallbackUrl = targetUrl.startsWith('http') ? '/api/stocks' : `${baseUrl}/api/stocks`;
-            res = await fetch(fallbackUrl).catch(() => null);
-          }
-
-          if (res && res.ok) {
+          const res = await fetchApi('/api/stocks', { timeoutMs: 6000, preferVm: Boolean(socket?.connected) });
+          if (res.ok) {
             const json = await res.json();
             const list: StockData[] = Array.isArray(json) ? json : (json?.data || []);
             if (list.length > 0) {
@@ -188,10 +166,10 @@ const getStockApiUrl = (baseUrl: string) => {
           // ignore transient poll errors
         }
       }
-    }, 5000);
+    }, 6000);
 
     return () => clearInterval(heartbeatTimer);
-  }, [handleUpdate]);
+  }, [handleUpdate, socket?.connected]);
 
   const stats = useMemo(() => {
     let gainers = 0, losers = 0, unchanged = 0, volumeSpikes = 0;

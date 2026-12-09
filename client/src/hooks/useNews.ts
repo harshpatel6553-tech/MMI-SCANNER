@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSocketContext } from '../context/SocketContext';
+import { fetchApi, fetchWithTimeout } from '../utils/apiClient';
 
 export interface NewsItem {
   id: string;
@@ -254,9 +255,10 @@ export function useNews() {
     try {
       // Priority 1: Vercel serverless /api/news (auto-deployed, 100% untruncated full tweets, 0s CDN cache)
       try {
-        const vRes = await fetch(`/api/news?_t=${Date.now()}`, {
+        const vRes = await fetchWithTimeout(`/api/news?_t=${Date.now()}`, {
           cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache' }
+          headers: { 'Cache-Control': 'no-cache' },
+          timeoutMs: 5500,
         });
         if (vRes.ok) {
           const vData = await vRes.json();
@@ -275,8 +277,11 @@ export function useNews() {
         // Fallback to backend server API
       }
 
-      // Priority 2: Backend server /api/news
-      const response = await fetch(`${API_URL}/news?_t=${Date.now()}`);
+      // Priority 2: Resilient backend /api/news
+      const response = await fetchApi(`/api/news?_t=${Date.now()}`, {
+        timeoutMs: 4500,
+        preferVm: Boolean(socket?.connected),
+      });
       const data = await response.json();
       if (data.success && Array.isArray(data.data)) {
         const cleanData = data.data.filter((d: NewsItem) => isAllowedSource(d.source));
@@ -293,12 +298,12 @@ export function useNews() {
       } else {
         setError(data.error);
       }
-    } catch (err) {
-      setError('Failed to fetch news');
+    } catch {
+      // Preserve cached/empty state gracefully
     } finally {
       setLoading(false);
     }
-  }, [mergeLists]);
+  }, [mergeLists, socket?.connected]);
 
   useEffect(() => {
     let isMounted = true;

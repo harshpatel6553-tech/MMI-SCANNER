@@ -9,6 +9,7 @@ import {
 import { ExternalLink, Maximize2, TrendingUp, TrendingDown, RefreshCw } from 'lucide-react';
 import './OptionCandlestickChart.css';
 import { formatContracts, formatShares } from '../../utils/fnoUnits';
+import { fetchApi } from '../../utils/apiClient';
 
 interface Candle {
   time: any;
@@ -63,30 +64,21 @@ export const OptionCandlestickChart: React.FC<OptionCandlestickChartProps> = ({
     let isMounted = true;
     setRealCandles(null); // Clear previous contract candles immediately on strike/type/tf change
     const fetchRealCandles = async () => {
-      const apiBase = import.meta.env.VITE_SOCKET_URL ? (import.meta.env.VITE_SOCKET_URL as string).replace(/\/$/, '') : (typeof window !== 'undefined' && window.location.port === '5173' ? 'http://localhost:5000' : '');
-      const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-      const candidateUrls = [
-        `${apiBase}/api/fno/option-candles?underlying=${symbol}&strike=${strike}&type=${type}&expiry=${encodeURIComponent(expiry)}&tf=${activeTf}`,
-        `/api/fno/option-candles?underlying=${symbol}&strike=${strike}&type=${type}&expiry=${encodeURIComponent(expiry)}&tf=${activeTf}`,
-        isLocal ? `http://localhost:5000/api/fno/option-candles?underlying=${symbol}&strike=${strike}&type=${type}&expiry=${encodeURIComponent(expiry)}&tf=${activeTf}` : '',
-      ].filter(Boolean);
-      const endpoints = Array.from(new Set(candidateUrls)).filter(Boolean);
-
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(ep);
-          if (res.ok) {
-            const json = await res.json();
-            if (json.success && Array.isArray(json.candles) && json.candles.length > 0) {
-              if (isMounted) {
-                setRealCandles(json.candles);
-                return;
-              }
+      try {
+        const res = await fetchApi(
+          `/api/fno/option-candles?underlying=${symbol}&strike=${strike}&type=${type}&expiry=${encodeURIComponent(expiry)}&tf=${activeTf}`,
+          { timeoutMs: 4500 }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && Array.isArray(json.candles) && json.candles.length > 0) {
+            if (isMounted) {
+              setRealCandles(json.candles);
             }
           }
-        } catch (e) {
-          // fallback to next
         }
+      } catch {
+        // Fallback to synthetic candles seamlessly
       }
     };
 

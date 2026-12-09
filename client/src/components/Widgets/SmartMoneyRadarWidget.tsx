@@ -5,6 +5,7 @@ import { audioAlerts } from '../../utils/audioAlerts';
 import { ArrowUpRight, ArrowDownRight, Layers, ChevronRight, Activity } from 'lucide-react';
 import { StockLogo } from '../common/StockLogo';
 import { computeClientSmartMoneyFlow } from '../../services/smartMoneyClientEngine';
+import { fetchApi } from '../../utils/apiClient';
 
 interface SmartMoneySummary {
   netSmartMoneyFlowCr: number;
@@ -49,37 +50,26 @@ export function SmartMoneyRadarWidget() {
   const [summary, setSummary] = useState<SmartMoneySummary>(() => computeClientSmartMoneyFlow(null) as any);
 
   useEffect(() => {
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || '';
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const endpoints = [
-      socketUrl ? `${socketUrl.replace(/\/$/, '')}/api/smart-money/flow` : '',
-      `/api/smart-money/flow`,
-      isLocal ? `http://localhost:5000/api/smart-money/flow` : '',
-    ].filter(Boolean);
-
     let fetched = false;
     (async () => {
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(ep);
-          if (res.ok) {
-            const json = await res.json();
-            if (json.status === 'success' && json.data && json.data.topAccumulators?.length > 0) {
-              setSummary(json.data);
-              fetched = true;
-              break;
-            }
+      try {
+        const res = await fetchApi('/api/smart-money/flow', { timeoutMs: 5500, preferVm: isConnected });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.status === 'success' && json.data && json.data.topAccumulators?.length > 0) {
+            setSummary(json.data);
+            fetched = true;
           }
-        } catch (e) {
-          // try next endpoint
         }
+      } catch {
+        // fallback below
       }
 
       if (!fetched) {
         setSummary(computeClientSmartMoneyFlow(null) as any);
       }
     })();
-  }, []);
+  }, [isConnected]);
 
   // Real-time WebSocket updates
   useEffect(() => {

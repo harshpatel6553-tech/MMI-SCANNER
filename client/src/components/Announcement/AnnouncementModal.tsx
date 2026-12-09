@@ -66,9 +66,8 @@ export function AnnouncementModal() {
     // Run immediately on mount
     checkDatabaseAnnouncement();
 
-    // Poll every 3.5 seconds to guarantee all users receive active broadcasts
-    const pollInterval = setInterval(checkDatabaseAnnouncement, 3500);
-    window.addEventListener('focus', checkDatabaseAnnouncement);
+    // Poll every 30 seconds (Supabase Realtime handles instant delivery)
+    const pollInterval = setInterval(checkDatabaseAnnouncement, 30000);
 
     // 2. Initial cached check from localStorage
     try {
@@ -144,7 +143,6 @@ export function AnnouncementModal() {
 
     return () => {
       clearInterval(pollInterval);
-      window.removeEventListener('focus', checkDatabaseAnnouncement);
       if (socket) {
         socket.off('server:announcement' as any, handleAnnouncement);
         socket.off('server:clear-announcement' as any, handleClearAnnouncement);

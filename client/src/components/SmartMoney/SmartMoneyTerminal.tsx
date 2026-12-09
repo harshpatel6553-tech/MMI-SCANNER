@@ -6,6 +6,7 @@ import { audioAlerts } from '../../utils/audioAlerts';
 import { SmartMoneyTimelineChart, type IntradayFlowPoint, type MarketSessionInfo } from './SmartMoneyTimelineChart';
 import { StockLogo } from '../common/StockLogo';
 import { computeClientSmartMoneyFlow } from '../../services/smartMoneyClientEngine';
+import { fetchApi } from '../../utils/apiClient';
 import type { StockData } from '../../types';
 import './SmartMoneyTerminal.css';
 
@@ -100,30 +101,19 @@ export const SmartMoneyTerminal: React.FC<{ stocks?: StockData[] }> = ({ stocks 
   const fetchFlowData = async (manual = false) => {
     try {
       if (manual) setIsRefreshing(true);
-      const socketUrl = import.meta.env.VITE_SOCKET_URL || '';
-      const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-      const endpoints = [
-        socketUrl ? `${socketUrl.replace(/\/$/, '')}/api/smart-money/flow` : '',
-        `/api/smart-money/flow`,
-        isLocal ? `http://localhost:5000/api/smart-money/flow` : '',
-      ].filter(Boolean);
-
       let fetched = false;
-      for (const ep of endpoints) {
-        try {
-          const res = await fetch(ep);
-          if (res.ok) {
-            const json = await res.json();
-            if (json.status === 'success' && json.data && json.data.topAccumulators?.length > 0) {
-              hasServerDataRef.current = true;
-              setData(json.data);
-              fetched = true;
-              break;
-            }
+      try {
+        const res = await fetchApi('/api/smart-money/flow', { timeoutMs: 5500, preferVm: isConnected });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.status === 'success' && json.data && json.data.topAccumulators?.length > 0) {
+            hasServerDataRef.current = true;
+            setData(json.data);
+            fetched = true;
           }
-        } catch (e) {
-          // try next endpoint fallback
         }
+      } catch {
+        // fallback below
       }
 
       // ONLY compute client fallback if server has NEVER provided data

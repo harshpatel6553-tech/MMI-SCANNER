@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState, useRef } from 'react';
 import type { StockData } from '../../types';
 import { formatPrice, formatVolume, formatMarketCap, formatPercent, getChangeClass } from '../../utils/formatters';
+import { fetchApi } from '../../utils/apiClient';
 import { TradeModal } from '../PaperTrading/TradeModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import './StockDetailModal.css';
@@ -36,8 +37,7 @@ export function StockDetailModal({ stock, onClose }: StockDetailModalProps) {
       // Fetch Fundamentals
       setLoadingFunds(true);
       setFundamentals(null);
-      const apiUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-      fetch(`${apiUrl}/api/stocks/${stock.symbol}/fundamentals`)
+      fetchApi(`/api/stocks/${encodeURIComponent(stock.symbol)}/fundamentals`, { timeoutMs: 4500 })
         .then(res => res.ok ? res.json() : null)
         .then(data => setFundamentals(data))
         .catch(err => console.error("Failed to fetch fundamentals", err))

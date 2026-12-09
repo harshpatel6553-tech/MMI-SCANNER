@@ -23,8 +23,9 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
+      reconnectionDelay: 2000,
+      reconnectionDelayMax: 15000,
+      timeout: 5000,
       transports: ['websocket', 'polling'],
     });
 

@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from 'react';
 import { useNews } from '../../hooks/useNews';
+import { fetchApi } from '../../utils/apiClient';
 import { Calendar, Activity, Zap, Inbox, Search, TrendingUp, BarChart3 } from 'lucide-react';
 import './EarningsResults.css';
 
@@ -8,8 +9,6 @@ interface CalendarEvent {
   name: string;
   date: string;
 }
-
-const API_URL = (import.meta.env.VITE_SOCKET_URL || window.location.origin).replace(/\/+$/, '') + '/api';
 
 export function EarningsResults() {
   const { news, loading } = useNews();
@@ -23,10 +22,7 @@ export function EarningsResults() {
     let isMounted = true;
     const fetchCalendar = async () => {
       try {
-        let response = await fetch(`${API_URL}/calendar/today`).catch(() => null);
-        if (!response || !response.ok) {
-          response = await fetch('/api/calendar/today').catch(() => null);
-        }
+        const response = await fetchApi('/api/calendar/today', { timeoutMs: 4500 });
         if (response && response.ok) {
           const data = await response.json();
           if (isMounted && data.success && Array.isArray(data.data)) {

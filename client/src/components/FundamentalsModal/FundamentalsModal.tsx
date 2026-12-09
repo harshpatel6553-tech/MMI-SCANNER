@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { X, TrendingUp, DollarSign, PieChart, Activity, Briefcase } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { fetchApi } from '../../utils/apiClient';
 import type { StockData } from '../../types';
 
 interface Fundamentals {
@@ -31,9 +32,7 @@ export function FundamentalsModal({ stocks }: { stocks: StockData[] }) {
     setLoading(true);
     setError('');
     
-    const API_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-    
-    fetch(`${API_URL}/api/stocks/${selectedStock}/fundamentals`)
+    fetchApi(`/api/stocks/${encodeURIComponent(selectedStock)}/fundamentals`, { timeoutMs: 4500 })
       .then(res => {
         if (!res.ok) throw new Error('Failed to fetch fundamentals');
         return res.json();

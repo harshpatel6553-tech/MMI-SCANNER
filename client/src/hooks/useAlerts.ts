@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSocketContext } from '../context/SocketContext';
+import { fetchApi } from '../utils/apiClient';
 import type { StockAlert, StockData } from '../types';
 import { audioAlerts } from '../utils/audioAlerts';
 
@@ -252,19 +253,12 @@ export function useAlerts(stocks?: StockData[]) {
     const fetchServerAlerts = async () => {
       try {
         let alertsData: StockAlert[] = [];
-        const socketUrl = import.meta.env.VITE_SOCKET_URL || 'https://35.226.242.164.sslip.io';
-        const baseUrl = socketUrl.endsWith('/') ? socketUrl.slice(0, -1) : socketUrl;
-        const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        const preferVm = Boolean(socket?.connected);
 
-        // Fetch alerts directly without wasting roundtrips on 404s
-        const alertsUrl = isLocal ? '/api/stocks/alerts?limit=300' : `${baseUrl}/api/stocks/alerts?limit=300`;
+        // Fetch alerts with fast circuit-breaker fallback
         try {
-          let res = await fetch(alertsUrl).catch(() => null);
-          if (!res || !res.ok) {
-            const fallback = alertsUrl.startsWith('http') ? '/api/stocks/alerts?limit=300' : `${baseUrl}/api/stocks/alerts?limit=300`;
-            res = await fetch(fallback).catch(() => null);
-          }
-          if (res && res.ok) {
+          const res = await fetchApi('/api/stocks/alerts?limit=300', { timeoutMs: 5000, preferVm });
+          if (res.ok) {
             const result = await res.json();
             if (result?.success && Array.isArray(result.data)) {
               alertsData = result.data;
@@ -276,13 +270,8 @@ export function useAlerts(stocks?: StockData[]) {
 
         // Also fetch live F&O OI alerts
         try {
-          const fnoUrl = isLocal ? '/api/fno/oi-alerts' : `${baseUrl}/api/fno/oi-alerts`;
-          let fnoRes = await fetch(fnoUrl).catch(() => null);
-          if (!fnoRes || !fnoRes.ok) {
-            const fallback = fnoUrl.startsWith('http') ? '/api/fno/oi-alerts' : `${baseUrl}/api/fno/oi-alerts`;
-            fnoRes = await fetch(fallback).catch(() => null);
-          }
-          if (fnoRes && fnoRes.ok) {
+          const fnoRes = await fetchApi('/api/fno/oi-alerts', { timeoutMs: 4000, preferVm });
+          if (fnoRes.ok) {
             const fnoJson = await fnoRes.json();
             if (fnoJson?.success && Array.isArray(fnoJson.alerts)) {
               const mappedFno: StockAlert[] = fnoJson.alerts.map((a: any) => ({
@@ -317,13 +306,8 @@ export function useAlerts(stocks?: StockData[]) {
         if (isInitialNewsLoad || (nowTime - lastNewsFetchTimeRef.current >= 60000)) {
           lastNewsFetchTimeRef.current = nowTime;
           try {
-            const newsUrl = isLocal ? `/api/news` : `${baseUrl}/api/news`;
-            let newsRes = await fetch(newsUrl).catch(() => null);
-            if (!newsRes || !newsRes.ok) {
-              const fallback = newsUrl.startsWith('http') ? `/api/news` : `${baseUrl}/api/news`;
-              newsRes = await fetch(fallback).catch(() => null);
-            }
-            if (newsRes && newsRes.ok) {
+            const newsRes = await fetchApi('/api/news', { timeoutMs: 5500, preferVm });
+            if (newsRes.ok) {
               const newsJson = await newsRes.json();
               if (newsJson?.success && Array.isArray(newsJson.data)) {
                 const mappedNews: StockAlert[] = newsJson.data

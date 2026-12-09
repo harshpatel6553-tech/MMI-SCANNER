@@ -44,6 +44,7 @@ Give a sharp, institutional, direct response with actionable quantitative levels
         if (reply) {
           return res.status(200).json({
             success: true,
+            response: reply,
             reply,
             source: 'gemini',
             timestamp: new Date().toISOString()
@@ -65,6 +66,7 @@ Give a sharp, institutional, direct response with actionable quantitative levels
 
     return res.status(200).json({
       success: true,
+      response: reply,
       reply,
       source: 'local',
       timestamp: new Date().toISOString()

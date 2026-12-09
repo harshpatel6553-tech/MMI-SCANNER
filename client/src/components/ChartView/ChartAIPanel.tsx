@@ -1,13 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { Candle } from './ChartPane';
+import { fetchApi } from '../../utils/apiClient';
 import './ChartAIPanel.css';
-
-function getApiBase(): string {
-  if (import.meta.env.VITE_SOCKET_URL) return import.meta.env.VITE_SOCKET_URL;
-  if (typeof window !== 'undefined' && window.location.port === '5173') return 'http://localhost:5000';
-  return typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000';
-}
 
 interface TradeSetup {
   bias: string;
@@ -305,9 +300,9 @@ export function ChartAIPanel({ candles, symbol, timeframe, isOpen, onToggle }: C
     setLoading(true);
     setError(null);
 
-    // 1. Try server-side Gemini AI analysis endpoint
+    // 1. Try AI analysis endpoint with fast fail-over
     try {
-      const response = await fetch(`${getApiBase()}/api/ai/chart-analysis`, {
+      const response = await fetchApi('/api/ai/chart-analysis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -315,6 +310,7 @@ export function ChartAIPanel({ candles, symbol, timeframe, isOpen, onToggle }: C
           timeframe,
           candles: candles.slice(-120),
         }),
+        timeoutMs: 6000,
       });
 
       if (response.ok) {

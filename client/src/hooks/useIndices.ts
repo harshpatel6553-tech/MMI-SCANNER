@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSocketContext } from '../context/SocketContext';
+import { fetchApi, fetchWithTimeout } from '../utils/apiClient';
 import type { StockData } from '../types';
 
 export function useIndices(allStocks: StockData[]) {
@@ -129,9 +130,10 @@ export function useIndices(allStocks: StockData[]) {
     const fetchIndices = async () => {
       // Priority 1: Direct Vercel Serverless API (/api/indices) - real-time quotes, 0ms lag
       try {
-        const vRes = await fetch(`/api/indices?_t=${Date.now()}`, {
+        const vRes = await fetchWithTimeout(`/api/indices?_t=${Date.now()}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' },
+          timeoutMs: 4500,
         });
         if (vRes.ok) {
           const json = await vRes.json();
@@ -144,32 +146,13 @@ export function useIndices(allStocks: StockData[]) {
         // Fallback to backend REST endpoints
       }
 
-      // Priority 2: Backend /api/stocks/indices
+      // Priority 2: Resilient /api/stocks/indices
       try {
-        const backendUrl = import.meta.env.VITE_SOCKET_URL || 'https://35.226.242.164.sslip.io';
-        const baseUrl = backendUrl.endsWith('/') ? backendUrl.slice(0, -1) : backendUrl;
-        const res = await fetch(`${baseUrl}/api/stocks/indices?_t=${Date.now()}`, {
+        const res = await fetchApi(`/api/stocks/indices?_t=${Date.now()}`, {
           cache: 'no-store',
           headers: { 'Cache-Control': 'no-cache' },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && Array.isArray(json.data) && isMounted) {
-            updateIndices(json.data);
-            return;
-          }
-        }
-      } catch {
-        // Fallback to query param
-      }
-
-      // Priority 3: Backend /api/stocks?index=INDEX
-      try {
-        const backendUrl = import.meta.env.VITE_SOCKET_URL || 'https://35.226.242.164.sslip.io';
-        const baseUrl = backendUrl.endsWith('/') ? backendUrl.slice(0, -1) : backendUrl;
-        const res = await fetch(`${baseUrl}/api/stocks?index=INDEX&_t=${Date.now()}`, {
-          cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache' },
+          timeoutMs: 4500,
+          preferVm: Boolean(socket?.connected),
         });
         if (res.ok) {
           const json = await res.json();

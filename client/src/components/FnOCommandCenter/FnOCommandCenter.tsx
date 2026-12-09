@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { fetchApi } from '../../utils/apiClient';
 import {
   createChart,
   IChartApi,
@@ -160,44 +161,26 @@ export const FnOCommandCenter: React.FC = () => {
   const [underlyingCandles, setUnderlyingCandles] = useState<Candle[]>([]);
   const [selectedStrike, setSelectedStrike] = useState<number | null>(null);
 
-  const getApiBase = () => {
-    if (import.meta.env.VITE_SOCKET_URL) return (import.meta.env.VITE_SOCKET_URL as string).replace(/\/$/, '');
-    if (typeof window !== 'undefined') {
-      if (window.location.port === '5173') return 'http://localhost:5000';
-      return window.location.origin;
-    }
-    return 'http://localhost:5000';
-  };
-
   // Fetch Option Chain data from backend
   const fetchData = async (symbol: string, expiry?: string, showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
     const query = expiry ? `&expiry=${encodeURIComponent(expiry)}` : '';
-    const apiBase = getApiBase();
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const candidateUrls = [
-      `${apiBase}/api/fno/option-chain?underlying=${symbol}${query}`,
-      `/api/fno/option-chain?underlying=${symbol}${query}`,
-      isLocal ? `http://localhost:5000/api/fno/option-chain?underlying=${symbol}${query}` : '',
-    ].filter(Boolean);
-    const endpoints = Array.from(new Set(candidateUrls)).filter(Boolean);
-
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url);
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.data) {
-            setData(json.data);
-            if (!selectedExpiry && json.data.expiry) {
-              setSelectedExpiry(json.data.expiry);
-            }
-            break;
+    try {
+      const res = await fetchApi(`/api/fno/option-chain?underlying=${symbol}${query}`, {
+        timeoutMs: 6000,
+        preferVm: Boolean(socket?.connected),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setData(json.data);
+          if (!selectedExpiry && json.data.expiry) {
+            setSelectedExpiry(json.data.expiry);
           }
         }
-      } catch (err) {
-        // Continue to next endpoint fallback
       }
+    } catch {
+      // Fallback handled cleanly
     }
     setLoading(false);
     setRefreshing(false);
@@ -250,46 +233,36 @@ export const FnOCommandCenter: React.FC = () => {
 
   // Fetch real candles for the main index chart
   const fetchIndexCandles = async (symbol: string, tf: string): Promise<Candle[]> => {
-    const apiBase = getApiBase();
-    const candidateUrls = [
-      `${apiBase}/api/stocks/chart/${symbol}?tf=${tf}&range=5d`,
-      `/api/stocks/chart/${symbol}?tf=${tf}&range=5d`,
-      `http://localhost:5000/api/stocks/chart/${symbol}?tf=${tf}&range=5d`,
-    ];
-    const endpoints = Array.from(new Set(candidateUrls)).filter(Boolean);
-
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url);
-        if (res.ok) {
-          const raw = await res.json();
-          const list = Array.isArray(raw) ? raw : (raw?.candles || []);
-          if (Array.isArray(list) && list.length > 0) {
-            const seen = new Set<number>();
-            const parsed: Candle[] = [];
-            for (const c of list) {
-              const t = (typeof c.time === 'number' && c.time > 20000000000 ? Math.floor(c.time / 1000) : Number(c.time));
-              if (t && !seen.has(t)) {
-                seen.add(t);
-                parsed.push({
-                  time: t as any,
-                  open: Number(c.open),
-                  high: Number(c.high),
-                  low: Number(c.low),
-                  close: Number(c.close),
-                  volume: Number(c.volume || 0),
-                });
-              }
-            }
-            if (parsed.length > 0) {
-              parsed.sort((a, b) => Number(a.time) - Number(b.time));
-              return parsed;
+    try {
+      const res = await fetchApi(`/api/stocks/chart/${symbol}?tf=${tf}&range=5d`, { timeoutMs: 6000 });
+      if (res.ok) {
+        const raw = await res.json();
+        const list = Array.isArray(raw) ? raw : (raw?.candles || []);
+        if (Array.isArray(list) && list.length > 0) {
+          const seen = new Set<number>();
+          const parsed: Candle[] = [];
+          for (const c of list) {
+            const t = (typeof c.time === 'number' && c.time > 20000000000 ? Math.floor(c.time / 1000) : Number(c.time));
+            if (t && !seen.has(t)) {
+              seen.add(t);
+              parsed.push({
+                time: t as any,
+                open: Number(c.open),
+                high: Number(c.high),
+                low: Number(c.low),
+                close: Number(c.close),
+                volume: Number(c.volume || 0),
+              });
             }
           }
+          if (parsed.length > 0) {
+            parsed.sort((a, b) => Number(a.time) - Number(b.time));
+            return parsed;
+          }
         }
-      } catch (e) {
-        // Try next
       }
+    } catch {
+      // Fall back to live spot candle generator below
     }
 
     // High-realism candle generator pinned exactly to the real spot price
