@@ -1,6 +1,6 @@
 import https from 'node:https';
 
-const NEW_VM_HOST = process.env.BACKEND_HOST || '136.113.191.205';
+const NEW_VM_HOST = process.env.BACKEND_HOST || '35.188.179.225';
 const NEW_VM_ORIGIN = process.env.BACKEND_URL || `https://${NEW_VM_HOST}.sslip.io`;
 const LEGACY_CADDY_SNI = '35.226.242.164.sslip.io';
 
