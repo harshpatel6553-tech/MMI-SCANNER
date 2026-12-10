@@ -36,8 +36,18 @@ fi
 # Free port 5000 if still held by any lingering process
 sudo fuser -k 5000/tcp 2>/dev/null || true
 
+# Ensure at least 2GB swap exists so 1GB VMs never drop networking/SSH under memory pressure
+if [ "$(swapon --show | wc -l)" -eq 0 ] && [ ! -f /swapfile ]; then
+    echo "💾 Creating 2GB swapfile for memory stability..."
+    sudo fallocate -l 2G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    sudo swapon /swapfile
+    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null || true
+fi
+
 echo "▶️ 4. Starting updated container on port 5000..."
-$DKR run -d --name mmi-scanner --restart always -p 5000:5000 mmi-scanner
+$DKR run -d --name mmi-scanner --restart always --memory="700m" --memory-swap="1536m" -p 5000:5000 mmi-scanner
 
 echo "🔍 5. Checking status of containers..."
 $DKR ps

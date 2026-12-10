@@ -16,5 +16,6 @@ RUN npm run build
 EXPOSE 5000
 
 ENV PORT=5000
+ENV NODE_OPTIONS="--max-old-space-size=480"
 
 CMD [ "npm", "start" ]
