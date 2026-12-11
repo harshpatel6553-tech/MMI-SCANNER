@@ -56,7 +56,7 @@ export function isNoisyOrBlacklisted(item: { source?: string; title?: string; fu
 class NewsService extends EventEmitter {
   private newsCache: NewsItem[] = [];
   private isPolling = false;
-  private readonly POLL_INTERVAL = 25 * 1000; // 25 seconds for reliable real-time updates without rate limits
+  private readonly POLL_INTERVAL = 8 * 1000; // 8 seconds during market hours for near-instant real-time updates
 
   constructor() {
     super();
@@ -216,6 +216,7 @@ class NewsService extends EventEmitter {
                return {
                  full_text: text,
                  created_at: date,
+                 link: t.link || '',
                  _sourceAccount: username,
                  id_str: t.id || t.tweet_id || t.id_str || ''
                };
@@ -252,7 +253,10 @@ class NewsService extends EventEmitter {
         const blockDealRegex = /\b(Block Deal|Bulk Deal|Stake Sale|Promoter|Pledge|OFS|Acquisition|Buyback)\b/i;
         
         const titleHashStr = cleanTitle.replace(/[^a-zA-Z0-9]/g, '').substring(0, 50).toLowerCase();
-        const deterministicId = item.id_str ? 'tweet-' + item.id_str : 'msg-' + Buffer.from(titleHashStr + item._sourceAccount).toString('hex');
+        const rawId = String(item.id_str || '');
+        const deterministicId = rawId
+          ? (rawId.startsWith('tg-') || rawId.startsWith('tweet-') ? rawId : 'tweet-' + rawId)
+          : 'msg-' + Buffer.from(titleHashStr + item._sourceAccount).toString('hex');
         
         return {
           id: deterministicId,
@@ -267,28 +271,51 @@ class NewsService extends EventEmitter {
         };
       });
 
-      // Deduplicate newNews internally based on ID and filter noise
-      const uniqueNewNews = Array.from(new Map(newNews.map(item => [item.id, item])).values())
-        .filter(item => isAllowedSource(item.source) && !isNoisyOrBlacklisted(item));
+      const normKey = (title: string) =>
+        (title || '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 45).toLowerCase();
+
+      // Deduplicate newNews internally by ID and normalized headline prefix
+      const uniqueByTitle = new Map<string, NewsItem>();
+      for (const item of newNews) {
+        if (!isAllowedSource(item.source) || isNoisyOrBlacklisted(item)) continue;
+        const nk = normKey(item.title) || item.id;
+        const existing = uniqueByTitle.get(nk);
+        if (!existing || item.title.length > existing.title.length) {
+          uniqueByTitle.set(nk, item);
+        }
+      }
+      const uniqueNewNews = Array.from(uniqueByTitle.values());
 
       // Clean existing cache of any previously stored non-whitelisted items
       this.newsCache = this.newsCache.filter(item => isAllowedSource(item.source) && !isNoisyOrBlacklisted(item));
 
       const isFirstFetch = this.newsCache.length === 0;
-      let newTweets = uniqueNewNews.filter(n => !this.newsCache.find(old => old.id === n.id));
+      const existingNormKeys = new Set(this.newsCache.map(old => normKey(old.title) || old.id));
+      const newTweets = uniqueNewNews.filter(n => !this.newsCache.find(old => old.id === n.id) && !existingNormKeys.has(normKey(n.title)));
 
-      // Combine old cache with new tweets, deduplicate again, and keep top 100
-      let combinedNews = [...newTweets, ...this.newsCache]
-        .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
-        
-      combinedNews = Array.from(new Map(combinedNews.map(item => [item.id, item])).values())
+      // Combine old cache with new tweets, deduplicate by ID & normalized title, and keep top 100
+      const mergedMap = new Map<string, NewsItem>();
+      const allCandidates = [...newTweets, ...this.newsCache]
         .filter(item => isAllowedSource(item.source) && !isNoisyOrBlacklisted(item))
-        .slice(0, 100);
-        
+        .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+
+      for (const item of allCandidates) {
+        const nk = normKey(item.title) || item.id;
+        const existing = mergedMap.get(nk);
+        if (!existing) {
+          mergedMap.set(nk, item);
+        } else if (item.title.length > existing.title.length) {
+          mergedMap.set(nk, { ...existing, ...item });
+        }
+      }
+
+      const combinedNews = Array.from(mergedMap.values()).slice(0, 100);
       this.newsCache = combinedNews;
 
-      // Push full snapshot instantly!
-      this.emit('news:update');
+      // Push snapshot immediately whenever new tweets arrive or on initial hydration
+      if (isFirstFetch || newTweets.length > 0) {
+        this.emit('news:update');
+      }
 
       // Emit news alerts ONLY for verified, actionable institutional market alpha
       if (!isFirstFetch && newTweets.length > 0) {

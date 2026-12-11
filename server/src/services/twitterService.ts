@@ -8,7 +8,7 @@ class TwitterService {
   private readonly DEFAULT_RAPIDAPI_KEY = 'edd35e9e16msh30e58d06cb73f85p1109d5jsn72745dbe1e48';
   private xmlParser = new XMLParser();
   private rssCache = new Map<string, { data: any; timestamp: number }>();
-  private readonly RSS_CACHE_TTL_MS = 20 * 1000; // 20s cache to prevent hammering
+  private readonly RSS_CACHE_TTL_MS = 5 * 1000; // 5s cache for real-time updates without hammering
 
   private get TWITTERAPI_IO_KEY(): string | undefined {
     const envKey = process.env.TWITTERAPI_KEY || process.env.TWITTERAPI_IO_KEY;
@@ -352,19 +352,107 @@ class TwitterService {
   }
 
   /**
+   * Real-time public Telegram Web channel parser for accounts with official Telegram mirrors
+   * (e.g. @RedboxIndia -> t.me/s/Indiaredboxglobal). Zero API keys, zero rate limits.
+   */
+  async getTweetsFromTelegram(username: string): Promise<any> {
+    const channelMap: Record<string, string> = {
+      redboxindia: 'Indiaredboxglobal',
+    };
+    const channel = channelMap[username.toLowerCase()];
+    if (!channel) return null;
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(`https://t.me/s/${channel}`, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) return null;
+      const html = await res.text();
+      if (!html || !html.includes('tgme_widget_message_wrap')) return null;
+
+      const blocks = html.split('<div class="tgme_widget_message_wrap').slice(1);
+      const tweets: any[] = [];
+
+      for (const block of blocks) {
+        const postMatch = block.match(/data-post="([^"]+)"/);
+        const timeMatch = block.match(/<time[^>]+datetime="([^"]+)"/);
+        const textMatch = block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+        if (!textMatch || !timeMatch) continue;
+
+        const text = textMatch[1]
+          .replace(/<br\s*\/?>/gi, ' ')
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#0?39;/g, "'")
+          .replace(/&apos;/g, "'")
+          .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        if (!text) continue;
+        const postRef = postMatch ? postMatch[1] : '';
+        const postNum = postRef ? postRef.split('/').pop() || '' : '';
+        const id = postNum ? `tg-${postNum}` : '';
+        const createdAt = new Date(timeMatch[1]).toISOString();
+
+        tweets.push({
+          id,
+          id_str: id,
+          text,
+          full_text: text,
+          created_at: createdAt,
+          link: postRef ? `https://t.me/${postRef}` : `https://t.me/${channel}`,
+          _sourceAccount: username,
+        });
+      }
+
+      if (tweets.length > 0) {
+        logger.info(`✨ Telegram Real-Time Engine: Fetched ${tweets.length} live posts for @${username} (t.me/${channel})`);
+        return { tweets: tweets.reverse() };
+      }
+      return null;
+    } catch (err: any) {
+      if (err.name !== 'AbortError') {
+        logger.warn(`Telegram fetch failed for ${username}: ${err.message || err}`);
+      }
+      return null;
+    }
+  }
+
+  /**
    * Unified method:
-   * 1. Prioritizes 100% Free Open-Source RSS engine (FixTweet/Fixupx) - NO limit, NO API keys
+   * 1. Fetches official real-time Telegram mirror (for @RedboxIndia) AND Open-Source RSS (Fixupx / FixTweet)
    * 2. Falls back to twitterapi.io if key is configured
    * 3. Falls back to RapidAPI if key is configured
    */
   async getTweetsByUsername(username: string): Promise<any> {
-    // 1. Open-Source Engine (Fixupx / FixTweet RSS) - Zero limits, zero cost, real-time
-    const rssResult = await this.getTweetsFromRss(username);
-    if (rssResult && rssResult.tweets && rssResult.tweets.length > 0) {
-      return rssResult;
+    const [tgResult, rssResult] = await Promise.all([
+      this.getTweetsFromTelegram(username).catch(() => null),
+      this.getTweetsFromRss(username).catch(() => null),
+    ]);
+
+    const combined = [
+      ...(tgResult?.tweets || []),
+      ...(rssResult?.tweets || []),
+    ];
+
+    if (combined.length > 0) {
+      return { tweets: combined };
     }
 
-    // 2. If twitterapi.io key is configured and RSS had an issue, try twitterapi.io
+    // 2. If twitterapi.io key is configured and RSS/Telegram had an issue, try twitterapi.io
     if (this.TWITTERAPI_IO_KEY) {
       const ioResult = await this.getTweetsFromTwitterApiIo(username);
       if (ioResult && !ioResult.error) {

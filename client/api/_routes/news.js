@@ -157,6 +157,69 @@ function extractAffectedStocks(title) {
   return Array.from(matched).slice(0, 4);
 }
 
+const EARNINGS_REGEX = /\b(Q[1-4]|FY\d{2}|Quarterly Results|Net Profit|Revenue|EBITDA|PAT|Earnings)\b/i;
+const BLOCK_DEAL_REGEX = /\b(Block Deal|Bulk Deal|Stake Sale|Promoter|Pledge|OFS|Acquisition|Buyback)\b/i;
+
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchTelegramRedbox() {
+  try {
+    const res = await fetch('https://t.me/s/Indiaredboxglobal', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    if (!html || !html.includes('tgme_widget_message_wrap')) return [];
+
+    const blocks = html.split('<div class="tgme_widget_message_wrap').slice(1);
+    const items = [];
+    for (const block of blocks) {
+      const postMatch = block.match(/data-post="([^"]+)"/);
+      const timeMatch = block.match(/<time[^>]+datetime="([^"]+)"/);
+      const textMatch = block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+      if (!textMatch || !timeMatch) continue;
+
+      const fullText = decodeHtmlEntities(textMatch[1]);
+      if (!fullText || fullText.length <= 5) continue;
+      if (BLACKLISTED_TITLE_PATTERNS.some((p) => p.test(fullText))) continue;
+
+      const postRef = postMatch ? postMatch[1] : '';
+      const postNum = postRef ? postRef.split('/').pop() || '' : '';
+      items.push({
+        id: postNum ? `tg-${postNum}` : `msg-${Buffer.from(fullText.substring(0, 40) + 'RedboxIndia').toString('hex')}`,
+        title: fullText,
+        link: postRef ? `https://t.me/${postRef}` : 'https://t.me/Indiaredboxglobal',
+        pubDate: new Date(timeMatch[1]).toISOString(),
+        source: 'RedboxIndia',
+        sentiment: computeQuickSentiment(fullText),
+        affectedStocks: extractAffectedStocks(fullText),
+        isEarningsResult: EARNINGS_REGEX.test(fullText),
+        isPromoterAction: BLOCK_DEAL_REGEX.test(fullText),
+      });
+    }
+    return items.reverse();
+  } catch {
+    return [];
+  }
+}
+
 export default async function handleNews(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -169,75 +232,73 @@ export default async function handleNews(req, res) {
     return res.status(200).json({ success: true, data: newsCache, timestamp: new Date().toISOString() });
   }
 
-  // 1. Try Express backend VM first (maintains full live Twikit/X session wire)
-  const vmData = await fetchVmJson('/api/news', { timeoutMs: 2500 });
-  if (vmData?.success && Array.isArray(vmData.data) && vmData.data.length > 0) {
-    newsCache = vmData.data;
-    lastFetchTime = Date.now();
-    return res.status(200).json(vmData);
-  }
-
-  // 2. Fallback to fxtwitter / fixupx RSS feeds
   const accounts = ['RedboxIndia', 'yatinmota'];
-  const earningsRegex = /\b(Q[1-4]|FY\d{2}|Quarterly Results|Net Profit|Revenue|EBITDA|PAT|Earnings)\b/i;
-  const blockDealRegex = /\b(Block Deal|Bulk Deal|Stake Sale|Promoter|Pledge|OFS|Acquisition|Buyback)\b/i;
 
   try {
-    const fetchPromises = accounts.map(async (account) => {
-      const endpoints = [
-        `https://fxtwitter.com/${encodeURIComponent(account)}/feed.xml`,
-        `https://fixupx.com/${encodeURIComponent(account)}/feed.xml`,
-      ];
+    // Run VM API + real-time Telegram Redbox mirror + RSS fallbacks in parallel
+    const [vmData, tgItems, rssResults] = await Promise.all([
+      fetchVmJson('/api/news', { timeoutMs: 2500 }).catch(() => null),
+      fetchTelegramRedbox(),
+      Promise.all(
+        accounts.map(async (account) => {
+          const endpoints = [
+            `https://fixupx.com/${encodeURIComponent(account)}/feed.xml`,
+            `https://fxtwitter.com/${encodeURIComponent(account)}/feed.xml`,
+          ];
 
-      for (const url of endpoints) {
-        try {
-          const upstream = await fetch(url, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-              Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-            },
-            signal: AbortSignal.timeout(4500),
-          });
-          if (!upstream.ok) continue;
-          const xml = await upstream.text();
-          if (!xml || !xml.includes('<rss')) continue;
+          for (const url of endpoints) {
+            try {
+              const upstream = await fetch(url, {
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                  Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+                },
+                signal: AbortSignal.timeout(3500),
+              });
+              if (!upstream.ok) continue;
+              const xml = await upstream.text();
+              if (!xml || !xml.includes('<rss')) continue;
 
-          const items = parseRssItems(xml);
-          if (items.length === 0) continue;
+              const items = parseRssItems(xml);
+              if (items.length === 0) continue;
 
-          const mapped = await Promise.all(
-            items.map(async (item) => {
-              const link = item.link || item.guid || '';
-              const idMatch = String(link).match(/status\/(\d+)/);
-              const id_str = idMatch ? idMatch[1] : '';
-              let fullText = extractFullTweetText(item);
-              if (id_str && (fullText.endsWith('…') || fullText.endsWith('...') || fullText.endsWith('..'))) {
-                fullText = await resolveUntruncatedTweetText(account, id_str, fullText);
-              }
-              const pubDate = item.pubDate ? new Date(item.pubDate).toISOString() : new Date().toISOString();
-              return {
-                id: id_str ? `tweet-${id_str}` : `msg-${Buffer.from(fullText.substring(0, 40) + account).toString('hex')}`,
-                title: fullText,
-                link: link || `https://x.com/${account}`,
-                pubDate,
-                source: account,
-                sentiment: computeQuickSentiment(fullText),
-                affectedStocks: extractAffectedStocks(fullText),
-                isEarningsResult: earningsRegex.test(fullText),
-                isPromoterAction: blockDealRegex.test(fullText),
-              };
-            })
-          );
+              const mapped = await Promise.all(
+                items.map(async (item) => {
+                  const link = item.link || item.guid || '';
+                  const idMatch = String(link).match(/status\/(\d+)/);
+                  const id_str = idMatch ? idMatch[1] : '';
+                  let fullText = extractFullTweetText(item);
+                  if (id_str && (fullText.endsWith('…') || fullText.endsWith('...') || fullText.endsWith('..'))) {
+                    fullText = await resolveUntruncatedTweetText(account, id_str, fullText);
+                  }
+                  const pubDate = item.pubDate ? new Date(item.pubDate).toISOString() : new Date().toISOString();
+                  return {
+                    id: id_str ? `tweet-${id_str}` : `msg-${Buffer.from(fullText.substring(0, 40) + account).toString('hex')}`,
+                    title: fullText,
+                    link: link || `https://x.com/${account}`,
+                    pubDate,
+                    source: account,
+                    sentiment: computeQuickSentiment(fullText),
+                    affectedStocks: extractAffectedStocks(fullText),
+                    isEarningsResult: EARNINGS_REGEX.test(fullText),
+                    isPromoterAction: BLOCK_DEAL_REGEX.test(fullText),
+                  };
+                })
+              );
 
-          return mapped.filter((t) => t.title && t.title.length > 5 && !BLACKLISTED_TITLE_PATTERNS.some((p) => p.test(t.title)));
-        } catch {
-          continue;
-        }
-      }
-      return [];
-    });
+              return mapped.filter((t) => t.title && t.title.length > 5 && !BLACKLISTED_TITLE_PATTERNS.some((p) => p.test(t.title)));
+            } catch {
+              continue;
+            }
+          }
+          return [];
+        })
+      ),
+    ]);
 
-    const allTweets = (await Promise.all(fetchPromises)).flat();
+    const vmItems = vmData?.success && Array.isArray(vmData.data) ? vmData.data : [];
+    const allTweets = [...tgItems, ...rssResults.flat(), ...vmItems];
+
     if (allTweets.length > 0) {
       allTweets.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
       const titleMap = new Map();
@@ -251,9 +312,14 @@ export default async function handleNews(req, res) {
           .replace(/[^a-zA-Z0-9]/g, '')
           .toLowerCase()
           .substring(0, 45);
-        if (norm && !titleMap.has(norm)) {
-          titleMap.set(norm, true);
+        const key = norm || item.id;
+        if (!key) continue;
+        const existingIdx = titleMap.get(key);
+        if (existingIdx === undefined) {
+          titleMap.set(key, uniqueTweets.length);
           uniqueTweets.push(item);
+        } else if ((item.title || '').length > (uniqueTweets[existingIdx].title || '').length) {
+          uniqueTweets[existingIdx] = { ...uniqueTweets[existingIdx], ...item };
         }
       }
       newsCache = uniqueTweets.slice(0, 100);

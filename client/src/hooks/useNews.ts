@@ -309,12 +309,12 @@ export function useNews() {
     let isMounted = true;
     fetchNews();
 
-    // Gentle sync: if socket is connected, sync every 60s; if disconnected, poll every 10s
+    // Real-time sync: if socket is disconnected, poll every 10s; even when connected, sync Vercel merged feed every 15s
     let lastPoll = Date.now();
     const tickInterval = setInterval(() => {
       if (!isMounted) return;
       const isDisconnected = !socket || !socket.connected;
-      const isDueForSync = Date.now() - lastPoll >= 60000;
+      const isDueForSync = Date.now() - lastPoll >= 15000;
       if (isDisconnected || isDueForSync) {
         lastPoll = Date.now();
         fetchNews();
