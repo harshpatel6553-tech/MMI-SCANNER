@@ -46,9 +46,9 @@ function computeStockMetrics(meta, base) {
   const volume = meta.regularMarketVolume ?? 0;
   const hasSpread = dayHigh > dayLow && dayHigh - dayLow > 0.05;
 
-  // Estimate relative volume conservatively from intraday volatility when avg volume isn't in spark meta
+  // Estimate relative volume safely from price range volatility if avg volume isn't in spark meta
   const intradaySwingPct = price > 0 ? ((dayHigh - dayLow) / price) * 100 : 0;
-  const estimatedRelVol = volume > 0 ? Number(Math.max(0.8, Math.min(5.0, 1 + intradaySwingPct * 0.25)).toFixed(2)) : 1;
+  const estimatedRelVol = volume > 0 ? Number(Math.max(0.8, Math.min(5.0, 1 + intradaySwingPct * 0.35)).toFixed(2)) : 1;
 
   return {
     symbol: base.symbol,

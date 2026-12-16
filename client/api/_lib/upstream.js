@@ -55,19 +55,15 @@ function requestWithSni(pathWithQuery, { method = 'GET', headers = {}, body = nu
   });
 }
 
-let vmOfflineUntil = 0;
-
 /**
  * Fetches JSON from the Express VM backend:
- * 1. Tries `https://35.188.179.225.sslip.io<path>`
- * 2. Only retries with legacy SNI if the error is specifically a TLS/SSL error (not a timeout)
- * 3. Uses a short 30s circuit breaker when VM times out so Vercel fallbacks stay fast.
+ * 1. Tries `https://136.113.191.205.sslip.io<path>`
+ * 2. If Caddy on the new VM still has the previous sslip.io SNI cert, retries directly against
+ *    `136.113.191.205:443` with the legacy SNI so traffic works immediately before Caddy reload.
  */
-export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, timeoutMs = 1800 } = {}) {
-  if (Date.now() < vmOfflineUntil) return null;
+export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, timeoutMs = 2500 } = {}) {
   const path = pathWithQuery.startsWith('/') ? pathWithQuery : `/${pathWithQuery}`;
 
-  let isTlsError = false;
   try {
     const init = {
       method,
@@ -82,26 +78,17 @@ export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, 
     if (res.ok) {
       return await res.json();
     }
-    return null;
-  } catch (err) {
-    const code = String(err?.cause?.code || err?.code || '');
-    const msg = String(err?.message || '');
-    isTlsError = code.includes('SSL') || code.includes('TLS') || msg.includes('SSL') || msg.includes('TLS');
-    if (!isTlsError) {
-      vmOfflineUntil = Date.now() + 30000;
-      return null;
-    }
+  } catch {
+    // Fall through to SNI fallback in case Caddyfile on VM still holds old sslip.io hostname
   }
 
-  if (isTlsError) {
-    try {
-      const res = await requestWithSni(path, { method, body, timeoutMs });
-      if (res.ok) {
-        return res.json();
-      }
-    } catch {
-      vmOfflineUntil = Date.now() + 30000;
+  try {
+    const res = await requestWithSni(path, { method, body, timeoutMs });
+    if (res.ok) {
+      return res.json();
     }
+  } catch {
+    // VM genuinely unreachable
   }
 
   return null;
