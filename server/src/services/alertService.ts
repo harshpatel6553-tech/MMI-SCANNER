@@ -19,6 +19,7 @@ interface HighLowState {
   highValue: number;
   lowValue: number;
   volumeSpiked: boolean;
+  lastSpikeTime?: number;
   lastAlertPrice: number;
   lastAlertType?: 'DAY_HIGH' | 'DAY_LOW' | 'VOLUME_SPIKE';
 }
@@ -65,8 +66,8 @@ class AlertService {
       if (stock.dayHigh < stock.dayLow) {
         continue;
       }
-      // Untraded or flat stocks with no intraday spread
-      if (stock.dayHigh === stock.dayLow) {
+      // Reject untraded or flat stocks with no intraday spread or zero volume
+      if (stock.dayHigh === stock.dayLow || (stock.volume ?? 0) <= 0) {
         continue;
       }
 
@@ -137,7 +138,7 @@ class AlertService {
       // - Stock has positive change (isGaining)
       // - Stock is currently at or breaking day high
       // - Alert price is strictly higher than previous peak
-      const isAtDayHigh = stock.atDayHigh || stock.price >= stock.dayHigh;
+      const isAtDayHigh = stock.price >= stock.dayHigh;
       const alertPriceHigh = Math.max(stock.dayHigh, stock.price);
       const isNewHigh = alertPriceHigh > prev.highValue;
 
@@ -174,7 +175,7 @@ class AlertService {
       // - Stock has negative change (isDeclining)
       // - Stock is currently at or breaking day low
       // - Alert price is strictly lower than previous trough
-      const isAtDayLow = stock.atDayLow || stock.price <= stock.dayLow;
+      const isAtDayLow = stock.price <= stock.dayLow;
       const alertPriceLow = stock.dayLow > 0 && stock.price > 0 ? Math.min(stock.dayLow, stock.price) : stock.price;
       const isNewLow = prev.lowValue > 0 && alertPriceLow < prev.lowValue;
 
@@ -206,16 +207,18 @@ class AlertService {
         }
       }
 
-      // ── 3. VOLUME SPIKE (stocks only - institutional velocity >= 3.5x with >= 1.5% move) ──
+      // ── 3. VOLUME SPIKE (stocks only - real averageVolume > 0, >= 3.5x velocity, >= 1.5% move) ──
+      const avgVol = stock.averageVolume ?? 0;
       const rVol = stock.relativeVolume ?? 0;
       const absMove = Math.abs(stock.changePercent ?? 0);
-      const isInstitutionalSpike = rVol >= 3.5 && absMove >= 1.5;
-      if (!isIndex && isInstitutionalSpike && !prev.volumeSpiked && !triggeredAlert) {
+      const isInstitutionalSpike = avgVol > 0 && rVol >= 3.5 && absMove >= 1.5;
+      const canFireSpike = currentMs - (prev.lastSpikeTime ?? 0) >= 10 * 60 * 1000;
+      if (!isIndex && isInstitutionalSpike && !prev.volumeSpiked && canFireSpike && !triggeredAlert) {
         const alreadyInBatch = newAlerts.some(a => a.symbol === stock.symbol && a.alertType === 'VOLUME_SPIKE');
         if (!alreadyInBatch) {
           const rVolStr = rVol.toFixed(1);
           newAlerts.push({
-            id: this.generateDeterministicUUID(`${stock.symbol}_VOLUME_SPIKE_${dayTimestamp}_${Math.floor(currentMs / 60000)}`),
+            id: this.generateDeterministicUUID(`${stock.symbol}_VOLUME_SPIKE_${dayTimestamp}_${Math.floor(currentMs / 600000)}`),
             symbol: stock.symbol,
             name: stock.name,
             alertType: 'VOLUME_SPIKE',
@@ -227,11 +230,12 @@ class AlertService {
           });
           logger.info(`⚡ VOLUME SPIKE: ${stock.symbol} ${rVolStr}x average`);
           prev.volumeSpiked = true;
+          prev.lastSpikeTime = currentMs;
           prev.lastAlertPrice = stock.price;
           prev.lastAlertType = 'VOLUME_SPIKE';
         }
-      } else if (rVol < 2.5) {
-        // Re-arm when spike subsides below 2.5x
+      } else if (rVol < 2.2) {
+        // Re-arm only after spike genuinely subsides below 2.2x
         prev.volumeSpiked = false;
       }
 

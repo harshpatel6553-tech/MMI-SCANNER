@@ -45,10 +45,13 @@ function computeStockMetrics(meta, base) {
   const open = meta.regularMarketOpen && meta.regularMarketOpen > 0 ? meta.regularMarketOpen : price;
   const volume = meta.regularMarketVolume ?? 0;
   const hasSpread = dayHigh > dayLow && dayHigh - dayLow > 0.05;
+  const quoteTs = typeof meta.regularMarketTime === 'number' && meta.regularMarketTime > 0
+    ? new Date(meta.regularMarketTime * 1000).toISOString()
+    : new Date().toISOString();
 
-  // Estimate relative volume safely from price range volatility if avg volume isn't in spark meta
-  const intradaySwingPct = price > 0 ? ((dayHigh - dayLow) / price) * 100 : 0;
-  const estimatedRelVol = volume > 0 ? Number(Math.max(0.8, Math.min(5.0, 1 + intradaySwingPct * 0.35)).toFixed(2)) : 1;
+  // Yahoo spark metadata does not provide historical average volume; avoid fabricating fake spikes
+  const avgVol = meta.averageDailyVolume10Day || meta.averageDailyVolume3Month || 0;
+  const realRelVol = avgVol > 0 && volume > 0 ? Number((volume / avgVol).toFixed(2)) : 0;
 
   return {
     symbol: base.symbol,
@@ -62,13 +65,13 @@ function computeStockMetrics(meta, base) {
     changePercent,
     volume,
     sector: base.sector || 'Others',
-    averageVolume: volume > 0 ? Math.round(volume / estimatedRelVol) : 0,
-    relativeVolume: base.indexName === 'INDEX' ? 0 : estimatedRelVol,
-    volumeSpike: base.indexName !== 'INDEX' && estimatedRelVol >= 3.5 && Math.abs(changePercent) >= 1.5,
+    averageVolume: avgVol,
+    relativeVolume: base.indexName === 'INDEX' ? 0 : realRelVol,
+    volumeSpike: base.indexName !== 'INDEX' && realRelVol >= 3.5 && Math.abs(changePercent) >= 1.5,
     indexName: base.indexName,
-    lastUpdated: new Date().toISOString(),
-    atDayHigh: hasSpread && price >= dayHigh,
-    atDayLow: hasSpread && price <= dayLow,
+    lastUpdated: quoteTs,
+    atDayHigh: volume > 0 && hasSpread && price >= dayHigh,
+    atDayLow: volume > 0 && hasSpread && price <= dayLow,
     fiftyTwoWeekHigh: meta.fiftyTwoWeekHigh ?? dayHigh,
     fiftyTwoWeekLow: meta.fiftyTwoWeekLow ?? dayLow,
     marketCap: 0,

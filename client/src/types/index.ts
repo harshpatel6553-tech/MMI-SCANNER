@@ -35,6 +35,8 @@ export interface StockAlert {
   change?: number;
   changePercent?: number;
   details?: string;
+  relativeVolume?: number;
+  volume?: number;
   createdAt: string;
   strike?: number;
   side?: string;

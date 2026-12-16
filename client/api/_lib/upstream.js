@@ -61,9 +61,16 @@ function requestWithSni(pathWithQuery, { method = 'GET', headers = {}, body = nu
  * 2. If Caddy on the new VM still has the previous sslip.io SNI cert, retries directly against
  *    `136.113.191.205:443` with the legacy SNI so traffic works immediately before Caddy reload.
  */
-export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, timeoutMs = 2500 } = {}) {
-  const path = pathWithQuery.startsWith('/') ? pathWithQuery : `/${pathWithQuery}`;
+let vmOfflineUntil = 0;
+const VM_OFFLINE_COOLDOWN_MS = 30000;
 
+export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, timeoutMs = 1800 } = {}) {
+  const path = pathWithQuery.startsWith('/') ? pathWithQuery : `/${pathWithQuery}`;
+  if (Date.now() < vmOfflineUntil) {
+    return null;
+  }
+
+  let isTlsError = false;
   try {
     const init = {
       method,
@@ -76,20 +83,32 @@ export async function fetchVmJson(pathWithQuery, { method = 'GET', body = null, 
     }
     const res = await fetch(`${NEW_VM_ORIGIN}${path}`, init);
     if (res.ok) {
+      vmOfflineUntil = 0;
       return await res.json();
     }
-  } catch {
-    // Fall through to SNI fallback in case Caddyfile on VM still holds old sslip.io hostname
+    if (res.status >= 500) {
+      vmOfflineUntil = Date.now() + VM_OFFLINE_COOLDOWN_MS;
+    }
+    return null;
+  } catch (err) {
+    const msg = String(err?.message || err?.cause?.code || '').toLowerCase();
+    isTlsError = msg.includes('cert') || msg.includes('tls') || msg.includes('ssl') || msg.includes('altnames');
+    if (!isTlsError) {
+      vmOfflineUntil = Date.now() + VM_OFFLINE_COOLDOWN_MS;
+      return null;
+    }
   }
 
   try {
     const res = await requestWithSni(path, { method, body, timeoutMs });
     if (res.ok) {
+      vmOfflineUntil = 0;
       return res.json();
     }
   } catch {
     // VM genuinely unreachable
   }
 
+  vmOfflineUntil = Date.now() + VM_OFFLINE_COOLDOWN_MS;
   return null;
 }

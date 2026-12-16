@@ -46,6 +46,54 @@ const BLACKLISTED_TITLE_PATTERNS = [
   /brokerage radar/i,
 ];
 
+function getIstDateString(dateInput: Date | string): string {
+  try {
+    const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function isValidStockAlert(alert: StockAlert, todayIst: string): boolean {
+  if (!alert || alert.alertType === 'SMART_MONEY') return false;
+  if (alert.alertType === 'DAY_HIGH') {
+    const alertDay = alert.createdAt ? getIstDateString(alert.createdAt) : todayIst;
+    if (alertDay && alertDay < todayIst) return false;
+    return (
+      (alert.price ?? 0) > 0 &&
+      (alert.changePercent ?? 0) > 0.05 &&
+      (alert.change === undefined || alert.change > 0) &&
+      (alert.volume === undefined || alert.volume > 0)
+    );
+  }
+  if (alert.alertType === 'DAY_LOW') {
+    const alertDay = alert.createdAt ? getIstDateString(alert.createdAt) : todayIst;
+    if (alertDay && alertDay < todayIst) return false;
+    return (
+      (alert.price ?? 0) > 0 &&
+      (alert.changePercent ?? 0) < -0.05 &&
+      (alert.change === undefined || alert.change < 0) &&
+      (alert.volume === undefined || alert.volume > 0)
+    );
+  }
+  if (alert.alertType === 'VOLUME_SPIKE') {
+    const alertDay = alert.createdAt ? getIstDateString(alert.createdAt) : todayIst;
+    if (alertDay && alertDay < todayIst) return false;
+    const match = alert.details?.match(/([\d.]+)x/);
+    const rvol = alert.relativeVolume ?? (match ? parseFloat(match[1]) : 0);
+    const absMove = Math.abs(alert.changePercent ?? 0);
+    return (
+      (alert.price ?? 0) > 0 &&
+      rvol >= 3.5 &&
+      absMove >= 1.5 &&
+      (alert.volume === undefined || alert.volume > 0)
+    );
+  }
+  return true;
+}
+
 export function useAlerts(stocks?: StockData[]) {
   const { socket } = useSocketContext();
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -55,13 +103,15 @@ export function useAlerts(stocks?: StockData[]) {
         const cached = sessionStorage.getItem('mmi_server_alerts_cache');
         if (cached) {
           const list = JSON.parse(cached);
-          return Array.isArray(list) ? list.filter((a: any) => a.alertType !== 'SMART_MONEY') : [];
+          const todayIst = getIstDateString(new Date());
+          return Array.isArray(list) ? list.filter((a: any) => isValidStockAlert(a, todayIst)) : [];
         }
       }
     } catch {}
     return [];
   });
   const [radarAlerts, setRadarAlerts] = useState<Map<string, StockAlert>>(new Map());
+  const radarAlertsRef = useRef<Map<string, StockAlert>>(new Map());
 
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastSoundPlayedRef = useRef<Record<string, number>>({});
@@ -85,6 +135,7 @@ export function useAlerts(stocks?: StockData[]) {
   // Hydration state: suppresses burst barrage on initial page load, then surfaces top fresh breakouts
   const [isHydrated, setIsHydrated] = useState(false);
   const initialFetchDoneRef = useRef(false);
+  const radarInitializedRef = useRef(false);
   const lastNewsFetchTimeRef = useRef(0);
 
   // Unified Toast Queue & Enqueue System for Alert Panel & Pop-Up synchronization
@@ -210,28 +261,20 @@ export function useAlerts(stocks?: StockData[]) {
   }, [triggerLiveAlert]);
 
   const enqueueToast = useCallback((alert: StockAlert, force: boolean = false) => {
-    if (!alert || alert.alertType === 'SMART_MONEY') return;
-    if (alert.alertType === 'DAY_HIGH' && !((alert.changePercent ?? 0) > 0.05 && (alert.change ?? 0) > 0)) {
-      return;
-    }
-    if (alert.alertType === 'DAY_LOW' && !((alert.changePercent ?? 0) < -0.05 && (alert.change ?? 0) < 0)) {
-      return;
-    }
-    if (alert.alertType === 'VOLUME_SPIKE') {
-      const match = alert.details?.match(/([\d.]+)x/);
-      const rvol = match ? parseFloat(match[1]) : 0;
-      const absMove = Math.abs(alert.changePercent ?? 0);
-      if (rvol < 3.5 || absMove < 1.5) {
-        return;
-      }
-    }
+    const todayIst = getIstDateString(new Date());
+    if (!isValidStockAlert(alert, todayIst)) return;
+
     const key = (alert.alertType === 'NEWS' || alert.alertType === 'FNO_OI')
       ? alert.id
       : `${alert.symbol}_${alert.alertType}`;
 
     const nowMs = Date.now();
     const lastToasted = toastedTimestampsRef.current.get(key) || 0;
-    const cooldown = alert.alertType === 'NEWS' ? 10000 : 20000;
+    const cooldown = alert.alertType === 'NEWS'
+      ? 10000
+      : alert.alertType === 'VOLUME_SPIKE'
+      ? 600000
+      : 120000;
 
     if (!force && (nowMs - lastToasted < cooldown)) {
       return;
@@ -364,22 +407,35 @@ export function useAlerts(stocks?: StockData[]) {
         initialFetchDoneRef.current = true;
 
         if (isFirstLoad) {
-          // Seed older alerts so we don't dump hundreds of historical items
+          const seedNow = Date.now();
           freshList.forEach(a => {
             const key = (a.alertType === 'NEWS' || a.alertType === 'FNO_OI') ? a.id : `${a.symbol}_${a.alertType}`;
-            toastedTimestampsRef.current.set(key, Date.now() - 15000);
+            toastedTimestampsRef.current.set(key, seedNow);
           });
 
-          // Enqueue top 3 active breakouts with high/low so user gets immediate alerts
+          // Enqueue top 3 active breakouts (prioritizing DAY_HIGH / DAY_LOW, capping VOLUME_SPIKE to at most 1)
+          const todayIst = getIstDateString(new Date());
           const activeHighLows = freshList
-            .filter(a => (a.alertType === 'DAY_HIGH' || a.alertType === 'DAY_LOW') && a.price > 0)
+            .filter(a => (a.alertType === 'DAY_HIGH' || a.alertType === 'DAY_LOW' || a.alertType === 'VOLUME_SPIKE') && isValidStockAlert(a, todayIst))
             .sort((a, b) => {
               const timeA = new Date(a.createdAt).getTime() || 0;
               const timeB = new Date(b.createdAt).getTime() || 0;
-              return timeB - timeA;
+              if (timeB !== timeA) return timeB - timeA;
+              return Math.abs(b.changePercent ?? 0) - Math.abs(a.changePercent ?? 0);
             });
 
-          activeHighLows.slice(0, 3).forEach(a => {
+          const initialBurst: StockAlert[] = [];
+          let spikeCount = 0;
+          for (const a of activeHighLows) {
+            if (initialBurst.length >= 3) break;
+            if (a.alertType === 'VOLUME_SPIKE') {
+              if (spikeCount >= 1) continue;
+              spikeCount++;
+            }
+            initialBurst.push(a);
+          }
+
+          initialBurst.forEach(a => {
             const key = `${a.symbol}_${a.alertType}`;
             toastedTimestampsRef.current.delete(key);
             enqueueToast(a, true);
@@ -423,153 +479,155 @@ export function useAlerts(stocks?: StockData[]) {
     };
   }, []);
 
-  // ── 2. Real-Time Radar Scanner: Detects Day High & Day Low as soon as hit ──
+  // ── 2. Real-Time Radar Scanner: Detects Day High, Day Low & Volume Surge synchronously ──
   useEffect(() => {
     if (!stocks || stocks.length === 0) return;
 
     const now = new Date();
     const nowIso = now.toISOString();
     const nowMs = now.getTime();
+    const todayIst = getIstDateString(now);
+    const prevMap = radarAlertsRef.current;
+    const nextMap = new Map(prevMap);
     const pendingToasts: StockAlert[] = [];
+    const canToast = isHydrated && radarInitializedRef.current;
 
-    setRadarAlerts(prevMap => {
-      const nextMap = new Map(prevMap);
+    for (const s of stocks) {
+      if (!s || s.price <= 0 || s.dayHigh <= 0 || s.dayLow <= 0) continue;
+      if (s.dayHigh <= s.dayLow || (s.volume ?? 0) <= 0) continue;
 
-      for (const s of stocks) {
-        if (!s || s.price <= 0 || s.dayHigh <= 0 || s.dayLow <= 0) continue;
-        if (s.dayHigh <= s.dayLow) continue;
-
-        // CRITICAL: Reject stale quotes from previous calendar sessions in IST
-        const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
-        if (s.lastUpdated) {
-          const quoteDate = s.lastUpdated.slice(0, 10);
-          if (quoteDate && quoteDate < todayIst) continue;
-        }
-
-        const spread = s.dayHigh - s.dayLow;
-        if (spread <= 0.05) continue;
-
-        const distHighPct = Math.max(0, ((s.dayHigh - s.price) / s.dayHigh) * 100);
-        const distLowPct = Math.max(0, ((s.price - s.dayLow) / s.dayLow) * 100);
-
-        // ══════════════════════════════════════════════════════════════════════
-        // STRICT POSITIVE/NEGATIVE MOMENTUM FILTER:
-        // - A Day High alert MUST have positive change (changePercent > 0.05% and change > 0).
-        // - A Day Low alert MUST have negative change (changePercent < -0.05% and change < 0).
-        // ══════════════════════════════════════════════════════════════════════
-        const isGaining = (s.changePercent ?? 0) > 0.05 && (s.change ?? 0) > 0;
-        const isDeclining = (s.changePercent ?? 0) < -0.05 && (s.change ?? 0) < 0;
-
-        const isBreakoutHigh = s.price >= s.dayHigh || s.atDayHigh === true;
-        const isDayHighHit = isGaining && isBreakoutHigh;
-
-        const isBreakdownLow = s.price <= s.dayLow || s.atDayLow === true;
-        const isDayLowHit = isDeclining && isBreakdownLow;
-
-        // Timestamp hygiene: if stock timestamp is older than 10 mins, stamp with current time
-        const quoteTime = s.lastUpdated ? new Date(s.lastUpdated).getTime() : 0;
-        const quoteAgeMs = Math.abs(nowMs - quoteTime);
-        const freshTimestamp = (quoteTime > 0 && quoteAgeMs < 10 * 60 * 1000) ? s.lastUpdated! : nowIso;
-
-        const symState = symbolAlertState.current.get(s.symbol) || {};
-
-        // 🚀 DAY HIGH ALERT: Add to Panel
-        if (isDayHighHit) {
-          const highKey = `${s.symbol}_DAY_HIGH`;
-          const existingAlert = prevMap.get(highKey);
-          const alertObj: StockAlert = {
-            id: `dh-${s.symbol}`,
-            symbol: s.symbol,
-            name: s.name,
-            alertType: 'DAY_HIGH',
-            price: s.price,
-            change: s.change,
-            changePercent: s.changePercent,
-            details: isBreakoutHigh
-              ? `Cleared previous Day High · New Session Peak at ₹${s.price.toFixed(2)}`
-              : `At Day High Level · Within ${distHighPct.toFixed(2)}% of High (₹${s.dayHigh.toFixed(2)})`,
-            createdAt: existingAlert?.createdAt || freshTimestamp,
-          };
-          nextMap.set(highKey, alertObj);
-
-          // Pop-up Toast Trigger Logic
-          const hasPushedPeak = symState.lastHighPrice === undefined || s.price > symState.lastHighPrice;
-
-          if (isHydrated && (isBreakoutHigh || hasPushedPeak)) {
-            symState.lastHighPrice = s.price;
-            pendingToasts.push(alertObj);
-          } else if (!symState.lastHighPrice) {
-            symState.lastHighPrice = s.price;
-          }
-        }
-
-        // 🔻 DAY LOW ALERT: Add to Panel
-        if (isDayLowHit) {
-          const lowKey = `${s.symbol}_DAY_LOW`;
-          const existingAlert = prevMap.get(lowKey);
-          const alertObj: StockAlert = {
-            id: `dl-${s.symbol}`,
-            symbol: s.symbol,
-            name: s.name,
-            alertType: 'DAY_LOW',
-            price: s.price,
-            change: s.change,
-            changePercent: s.changePercent,
-            details: isBreakdownLow
-              ? `Broke Day Low level · New Session Low at ₹${s.price.toFixed(2)}`
-              : `At Day Low Level · Within ${distLowPct.toFixed(2)}% of Low (₹${s.dayLow.toFixed(2)})`,
-            createdAt: existingAlert?.createdAt || freshTimestamp,
-          };
-          nextMap.set(lowKey, alertObj);
-
-          // Pop-up Toast Trigger Logic
-          const hasPushedTrough = symState.lastLowPrice === undefined || s.price < symState.lastLowPrice;
-
-          if (isHydrated && (isBreakdownLow || hasPushedTrough)) {
-            symState.lastLowPrice = s.price;
-            pendingToasts.push(alertObj);
-          } else if (!symState.lastLowPrice) {
-            symState.lastLowPrice = s.price;
-          }
-        }
-
-        // ⚡ VOLUME SURGE ALERT: True institutional surge (Requires >= 3.5x velocity & >= 1.5% move)
-        const rVol = s.relativeVolume ?? 0;
-        const absMove = Math.abs(s.changePercent ?? 0);
-        const isTrueSpike = rVol >= 3.5 && absMove >= 1.5;
-        if (isTrueSpike) {
-          const spikeKey = `${s.symbol}_VOLUME_SPIKE`;
-          const existingAlert = prevMap.get(spikeKey);
-          const alertObj: StockAlert = {
-            id: `vs-${s.symbol}`,
-            symbol: s.symbol,
-            name: s.name,
-            alertType: 'VOLUME_SPIKE',
-            price: s.price,
-            change: s.change,
-            changePercent: s.changePercent,
-            details: `Volume Surge: ${rVol.toFixed(1)}x institutional velocity`,
-            createdAt: existingAlert?.createdAt || freshTimestamp,
-          };
-          nextMap.set(spikeKey, alertObj);
-
-          // Pop-up Toast Trigger Logic for Volume Surges:
-          // Strictly reserved for explosive moves (>= 4.0x surge & >= 2.0% move), with high-watermark deduplication
-          const lastToastedRVol = symState.lastToastedRVol ?? 0;
-          if (isHydrated && rVol >= 4.0 && absMove >= 2.0 && (rVol >= lastToastedRVol + 1.5)) {
-            symState.lastToastedRVol = rVol;
-            pendingToasts.push(alertObj);
-          }
-        }
-
-        symbolAlertState.current.set(s.symbol, symState);
+      // CRITICAL: Reject stale quotes from previous calendar sessions in IST
+      if (s.lastUpdated) {
+        const quoteDate = getIstDateString(s.lastUpdated);
+        if (quoteDate && quoteDate < todayIst) continue;
       }
 
-      return nextMap;
-    });
+      const spread = s.dayHigh - s.dayLow;
+      if (spread <= 0.05) continue;
 
-    // Enqueue all candidate alerts (enqueueToast manages 20s cooldown and smooth staggered queue)
-    pendingToasts.forEach(t => enqueueToast(t));
+      const isGaining = (s.changePercent ?? 0) > 0.05 && (s.change ?? 0) > 0;
+      const isDeclining = (s.changePercent ?? 0) < -0.05 && (s.change ?? 0) < 0;
+
+      // Strict extreme check: current price must truly be at/breaking Day High or Day Low
+      const isBreakoutHigh = s.price >= s.dayHigh;
+      const isDayHighHit = isGaining && isBreakoutHigh;
+
+      const isBreakdownLow = s.price <= s.dayLow;
+      const isDayLowHit = isDeclining && isBreakdownLow;
+
+      const quoteTime = s.lastUpdated ? new Date(s.lastUpdated).getTime() : 0;
+      const quoteAgeMs = Math.abs(nowMs - quoteTime);
+      const freshTimestamp = (quoteTime > 0 && quoteAgeMs < 10 * 60 * 1000) ? s.lastUpdated! : nowIso;
+
+      const symState = symbolAlertState.current.get(s.symbol) || {};
+
+      // 🚀 DAY HIGH ALERT: Add to Panel & trigger Pop-up Toast on strict new session peak
+      if (isDayHighHit) {
+        const highKey = `${s.symbol}_DAY_HIGH`;
+        const existingAlert = prevMap.get(highKey);
+        const alertObj: StockAlert = {
+          id: `dh-${s.symbol}`,
+          symbol: s.symbol,
+          name: s.name,
+          alertType: 'DAY_HIGH',
+          price: s.price,
+          change: s.change,
+          changePercent: s.changePercent,
+          volume: s.volume,
+          relativeVolume: s.relativeVolume,
+          details: `Cleared previous Day High · New Session Peak at ₹${s.price.toFixed(2)}`,
+          createdAt: existingAlert?.createdAt || freshTimestamp,
+        };
+        nextMap.set(highKey, alertObj);
+
+        const hasPushedPeak = symState.lastHighPrice === undefined || s.price > symState.lastHighPrice;
+        if (canToast && hasPushedPeak) {
+          symState.lastHighPrice = s.price;
+          pendingToasts.push(alertObj);
+        } else if (hasPushedPeak) {
+          symState.lastHighPrice = s.price;
+        }
+      }
+
+      // 🔻 DAY LOW ALERT: Add to Panel & trigger Pop-up Toast on strict new session low
+      if (isDayLowHit) {
+        const lowKey = `${s.symbol}_DAY_LOW`;
+        const existingAlert = prevMap.get(lowKey);
+        const alertObj: StockAlert = {
+          id: `dl-${s.symbol}`,
+          symbol: s.symbol,
+          name: s.name,
+          alertType: 'DAY_LOW',
+          price: s.price,
+          change: s.change,
+          changePercent: s.changePercent,
+          volume: s.volume,
+          relativeVolume: s.relativeVolume,
+          details: `Broke Day Low level · New Session Low at ₹${s.price.toFixed(2)}`,
+          createdAt: existingAlert?.createdAt || freshTimestamp,
+        };
+        nextMap.set(lowKey, alertObj);
+
+        const hasPushedTrough = symState.lastLowPrice === undefined || s.price < symState.lastLowPrice;
+        if (canToast && hasPushedTrough) {
+          symState.lastLowPrice = s.price;
+          pendingToasts.push(alertObj);
+        } else if (hasPushedTrough) {
+          symState.lastLowPrice = s.price;
+        }
+      }
+
+      // ⚡ VOLUME SURGE ALERT: Strictly requires real averageVolume > 0, >= 3.5x velocity, and >= 1.5% move
+      const avgVol = s.averageVolume ?? 0;
+      const rVol = s.relativeVolume ?? 0;
+      const absMove = Math.abs(s.changePercent ?? 0);
+      const isTrueSpike = avgVol > 0 && rVol >= 3.5 && absMove >= 1.5;
+      if (isTrueSpike) {
+        const spikeKey = `${s.symbol}_VOLUME_SPIKE`;
+        const existingAlert = prevMap.get(spikeKey);
+        const alertObj: StockAlert = {
+          id: `vs-${s.symbol}`,
+          symbol: s.symbol,
+          name: s.name,
+          alertType: 'VOLUME_SPIKE',
+          price: s.price,
+          change: s.change,
+          changePercent: s.changePercent,
+          volume: s.volume,
+          relativeVolume: rVol,
+          details: `Volume Surge: ${rVol.toFixed(1)}x institutional velocity`,
+          createdAt: existingAlert?.createdAt || freshTimestamp,
+        };
+        nextMap.set(spikeKey, alertObj);
+
+        const lastToastedRVol = symState.lastToastedRVol;
+        const lastSpikeTime = symState.lastSpikeTime ?? 0;
+        const isBrandNewSpike = lastToastedRVol === undefined;
+        const isMajorSurgeStep = lastToastedRVol !== undefined && rVol >= lastToastedRVol + 1.5 && (nowMs - lastSpikeTime >= 600000);
+
+        if (canToast && (isBrandNewSpike || isMajorSurgeStep)) {
+          symState.lastToastedRVol = rVol;
+          symState.lastSpikeTime = nowMs;
+          pendingToasts.push(alertObj);
+        } else if (lastToastedRVol === undefined) {
+          symState.lastToastedRVol = rVol;
+          symState.lastSpikeTime = nowMs;
+        }
+      }
+
+      symbolAlertState.current.set(s.symbol, symState);
+    }
+
+    radarInitializedRef.current = true;
+    radarAlertsRef.current = nextMap;
+    setRadarAlerts(nextMap);
+
+    // Synchronously enqueue candidate pop-up toasts outside setState updater
+    if (pendingToasts.length > 0) {
+      pendingToasts
+        .sort((a, b) => Math.abs(b.changePercent ?? 0) - Math.abs(a.changePercent ?? 0))
+        .forEach(t => enqueueToast(t));
+    }
   }, [stocks, isHydrated, enqueueToast]);
 
   // ── 3. Live Socket.IO Alerts Listener (handles Server-Broadcasted Alerts & News) ──
@@ -634,31 +692,20 @@ export function useAlerts(stocks?: StockData[]) {
       }
       const existing = combinedMap.get(key);
       if (existing) {
+        const existingTs = new Date(existing.createdAt).getTime() || Infinity;
+        const radarTs = new Date(a.createdAt).getTime() || Infinity;
         combinedMap.set(key, {
           ...a,
           id: existing.id || a.id,
-          createdAt: existing.createdAt || a.createdAt,
+          createdAt: radarTs <= existingTs ? a.createdAt : existing.createdAt,
         });
       } else {
         combinedMap.set(key, a);
       }
     });
 
-    const list = Array.from(combinedMap.values()).filter(a => {
-      if (a.alertType === 'DAY_HIGH') {
-        return (a.changePercent ?? 0) > 0.05 && (a.change ?? 0) > 0;
-      }
-      if (a.alertType === 'DAY_LOW') {
-        return (a.changePercent ?? 0) < -0.05 && (a.change ?? 0) < 0;
-      }
-      if (a.alertType === 'VOLUME_SPIKE') {
-        const match = a.details?.match(/([\d.]+)x/);
-        const rvol = match ? parseFloat(match[1]) : 0;
-        const absMove = Math.abs(a.changePercent ?? 0);
-        return rvol >= 3.5 && absMove >= 1.5;
-      }
-      return true;
-    });
+    const todayIst = getIstDateString(new Date());
+    const list = Array.from(combinedMap.values()).filter(a => isValidStockAlert(a, todayIst));
 
     // Sort: Fresh breakouts and peaks first, then by timestamp descending
     list.sort((a, b) => {
@@ -688,6 +735,7 @@ export function useAlerts(stocks?: StockData[]) {
   const clearAll = useCallback(() => {
     clearedBeforeTimestampRef.current = Date.now();
     setServerAlerts([]);
+    radarAlertsRef.current = new Map();
     setRadarAlerts(new Map());
     setToasts([]);
     toastQueueRef.current = [];
