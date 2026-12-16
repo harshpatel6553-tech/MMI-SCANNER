@@ -2,15 +2,36 @@ import { fetchStocksFromYahooFallback } from '../_lib/stocksFallback.js';
 import { fetchVmJson } from '../_lib/upstream.js';
 import handleChart from './chart.js';
 
+const fallbackAlertTimestamps = new Map();
+let fallbackAlertDay = '';
+
+function getStableAlertTimestamp(key, istDay, nowIso) {
+  if (fallbackAlertDay !== istDay) {
+    fallbackAlertTimestamps.clear();
+    fallbackAlertDay = istDay;
+  }
+  let ts = fallbackAlertTimestamps.get(key);
+  if (!ts) {
+    ts = nowIso;
+    fallbackAlertTimestamps.set(key, ts);
+  }
+  return ts;
+}
+
 function buildDerivedAlerts(stocks) {
   const alerts = [];
-  const nowIso = new Date().toISOString();
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const istDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+
   for (const s of stocks) {
     if (!s || s.indexName === 'INDEX') continue;
     const distHighPct = s.dayHigh > 0 ? ((s.dayHigh - s.price) / s.dayHigh) * 100 : 99;
     const distLowPct = s.dayLow > 0 ? ((s.price - s.dayLow) / s.dayLow) * 100 : 99;
+    const rvol = s.relativeVolume ?? 0;
 
     if ((s.atDayHigh || distHighPct <= 0.15) && s.changePercent > 0.05 && s.change > 0) {
+      const key = `${s.symbol}_DAY_HIGH`;
       alerts.push({
         id: `fallback-${s.symbol}-DAY_HIGH`,
         symbol: s.symbol,
@@ -22,9 +43,10 @@ function buildDerivedAlerts(stocks) {
         volume: s.volume,
         relativeVolume: s.relativeVolume,
         details: `Cleared Day High ₹${s.dayHigh.toFixed(2)} (+${s.changePercent.toFixed(2)}%)`,
-        createdAt: nowIso,
+        createdAt: getStableAlertTimestamp(key, istDay, nowIso),
       });
     } else if ((s.atDayLow || distLowPct <= 0.15) && s.changePercent < -0.05 && s.change < 0) {
+      const key = `${s.symbol}_DAY_LOW`;
       alerts.push({
         id: `fallback-${s.symbol}-DAY_LOW`,
         symbol: s.symbol,
@@ -36,10 +58,10 @@ function buildDerivedAlerts(stocks) {
         volume: s.volume,
         relativeVolume: s.relativeVolume,
         details: `Broke Day Low ₹${s.dayLow.toFixed(2)} (${s.changePercent.toFixed(2)}%)`,
-        createdAt: nowIso,
+        createdAt: getStableAlertTimestamp(key, istDay, nowIso),
       });
-    } else if (Math.abs(s.changePercent) >= 3.0) {
-      const rvol = Math.max(3.5, s.relativeVolume || 3.5);
+    } else if (rvol >= 3.5 && Math.abs(s.changePercent) >= 2.0) {
+      const key = `${s.symbol}_VOLUME_SPIKE`;
       alerts.push({
         id: `fallback-${s.symbol}-VOLUME_SPIKE`,
         symbol: s.symbol,
@@ -51,7 +73,7 @@ function buildDerivedAlerts(stocks) {
         volume: s.volume,
         relativeVolume: rvol,
         details: `Volume Surge: ${rvol.toFixed(1)}x momentum (${s.changePercent >= 0 ? '+' : ''}${s.changePercent.toFixed(2)}%)`,
-        createdAt: nowIso,
+        createdAt: getStableAlertTimestamp(key, istDay, nowIso),
       });
     }
   }

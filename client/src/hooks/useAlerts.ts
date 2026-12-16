@@ -86,6 +86,7 @@ export function useAlerts(stocks?: StockData[]) {
   // Hydration state: suppresses burst barrage on initial page load, then surfaces top fresh breakouts
   const [isHydrated, setIsHydrated] = useState(false);
   const initialFetchDoneRef = useRef(false);
+  const radarInitializedRef = useRef(false);
   const lastNewsFetchTimeRef = useRef(0);
 
   // Unified Toast Queue & Enqueue System for Alert Panel & Pop-Up synchronization
@@ -232,7 +233,11 @@ export function useAlerts(stocks?: StockData[]) {
 
     const nowMs = Date.now();
     const lastToasted = toastedTimestampsRef.current.get(key) || 0;
-    const cooldown = alert.alertType === 'NEWS' ? 10000 : 20000;
+    const cooldown = alert.alertType === 'NEWS'
+      ? 10000
+      : alert.alertType === 'VOLUME_SPIKE'
+      ? 600000
+      : 120000;
 
     if (!force && (nowMs - lastToasted < cooldown)) {
       return;
@@ -365,13 +370,14 @@ export function useAlerts(stocks?: StockData[]) {
         initialFetchDoneRef.current = true;
 
         if (isFirstLoad) {
-          // Seed older alerts so we don't dump hundreds of historical items
+          // Seed older alerts with full current timestamp so they don't re-fire after a few seconds
+          const seedNow = Date.now();
           freshList.forEach(a => {
             const key = (a.alertType === 'NEWS' || a.alertType === 'FNO_OI') ? a.id : `${a.symbol}_${a.alertType}`;
-            toastedTimestampsRef.current.set(key, Date.now() - 15000);
+            toastedTimestampsRef.current.set(key, seedNow);
           });
 
-          // Enqueue top 3 active breakouts (Day High / Day Low / Volume Spike) so user gets immediate pop-ups
+          // Enqueue top 3 active breakouts, capping VOLUME_SPIKE to at most 1 to prevent surge flood on load
           const activeBreakouts = freshList
             .filter(a => (a.alertType === 'DAY_HIGH' || a.alertType === 'DAY_LOW' || a.alertType === 'VOLUME_SPIKE') && a.price > 0)
             .sort((a, b) => {
@@ -381,7 +387,18 @@ export function useAlerts(stocks?: StockData[]) {
               return Math.abs(b.changePercent ?? 0) - Math.abs(a.changePercent ?? 0);
             });
 
-          activeBreakouts.slice(0, 3).forEach(a => {
+          const initialBurst: StockAlert[] = [];
+          let spikeCount = 0;
+          for (const a of activeBreakouts) {
+            if (initialBurst.length >= 3) break;
+            if (a.alertType === 'VOLUME_SPIKE') {
+              if (spikeCount >= 1) continue;
+              spikeCount++;
+            }
+            initialBurst.push(a);
+          }
+
+          initialBurst.forEach(a => {
             const key = `${a.symbol}_${a.alertType}`;
             toastedTimestampsRef.current.delete(key);
             enqueueToast(a, true);
@@ -435,6 +452,7 @@ export function useAlerts(stocks?: StockData[]) {
     const prevMap = radarAlertsRef.current;
     const nextMap = new Map(prevMap);
     const pendingToasts: StockAlert[] = [];
+    const canToast = isHydrated && radarInitializedRef.current;
 
     for (const s of stocks) {
       if (!s || s.price <= 0 || s.dayHigh <= 0 || s.dayLow <= 0) continue;
@@ -495,10 +513,10 @@ export function useAlerts(stocks?: StockData[]) {
 
         const hasPushedPeak = symState.lastHighPrice === undefined || s.price > symState.lastHighPrice;
 
-        if (isHydrated && (isBreakoutHigh || hasPushedPeak)) {
+        if (canToast && hasPushedPeak) {
           symState.lastHighPrice = s.price;
           pendingToasts.push(alertObj);
-        } else if (symState.lastHighPrice === undefined) {
+        } else if (hasPushedPeak) {
           symState.lastHighPrice = s.price;
         }
       }
@@ -524,10 +542,10 @@ export function useAlerts(stocks?: StockData[]) {
 
         const hasPushedTrough = symState.lastLowPrice === undefined || s.price < symState.lastLowPrice;
 
-        if (isHydrated && (isBreakdownLow || hasPushedTrough)) {
+        if (canToast && hasPushedTrough) {
           symState.lastLowPrice = s.price;
           pendingToasts.push(alertObj);
-        } else if (symState.lastLowPrice === undefined) {
+        } else if (hasPushedTrough) {
           symState.lastLowPrice = s.price;
         }
       }
@@ -553,16 +571,25 @@ export function useAlerts(stocks?: StockData[]) {
         };
         nextMap.set(spikeKey, alertObj);
 
-        const lastToastedRVol = symState.lastToastedRVol ?? 0;
-        if (isHydrated && (lastToastedRVol === 0 || rVol >= lastToastedRVol + 1.0)) {
+        const lastToastedRVol = symState.lastToastedRVol;
+        const lastSpikeTime = symState.lastSpikeTime ?? 0;
+        const isBrandNewSpike = lastToastedRVol === undefined;
+        const isMajorSurgeStep = lastToastedRVol !== undefined && rVol >= lastToastedRVol + 1.5 && (nowMs - lastSpikeTime >= 600000);
+
+        if (canToast && (isBrandNewSpike || isMajorSurgeStep)) {
           symState.lastToastedRVol = rVol;
+          symState.lastSpikeTime = nowMs;
           pendingToasts.push(alertObj);
+        } else if (lastToastedRVol === undefined) {
+          symState.lastToastedRVol = rVol;
+          symState.lastSpikeTime = nowMs;
         }
       }
 
       symbolAlertState.current.set(s.symbol, symState);
     }
 
+    radarInitializedRef.current = true;
     radarAlertsRef.current = nextMap;
     setRadarAlerts(nextMap);
 
@@ -636,10 +663,12 @@ export function useAlerts(stocks?: StockData[]) {
       }
       const existing = combinedMap.get(key);
       if (existing) {
+        const existingTs = new Date(existing.createdAt).getTime() || Infinity;
+        const radarTs = new Date(a.createdAt).getTime() || Infinity;
         combinedMap.set(key, {
           ...a,
           id: existing.id || a.id,
-          createdAt: existing.createdAt || a.createdAt,
+          createdAt: radarTs <= existingTs ? a.createdAt : existing.createdAt,
         });
       } else {
         combinedMap.set(key, a);
