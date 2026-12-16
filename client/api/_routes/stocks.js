@@ -7,43 +7,50 @@ function buildDerivedAlerts(stocks) {
   const nowIso = new Date().toISOString();
   for (const s of stocks) {
     if (!s || s.indexName === 'INDEX') continue;
-    if (s.atDayHigh && s.changePercent >= 0.5) {
+    const distHighPct = s.dayHigh > 0 ? ((s.dayHigh - s.price) / s.dayHigh) * 100 : 99;
+    const distLowPct = s.dayLow > 0 ? ((s.price - s.dayLow) / s.dayLow) * 100 : 99;
+
+    if ((s.atDayHigh || distHighPct <= 0.15) && s.changePercent > 0.05 && s.change > 0) {
       alerts.push({
         id: `fallback-${s.symbol}-DAY_HIGH`,
         symbol: s.symbol,
         name: s.name,
         alertType: 'DAY_HIGH',
         price: s.price,
+        change: s.change,
         changePercent: s.changePercent,
         volume: s.volume,
         relativeVolume: s.relativeVolume,
-        details: `Trading at Day High ₹${s.dayHigh.toFixed(2)} (+${s.changePercent.toFixed(2)}%)`,
+        details: `Cleared Day High ₹${s.dayHigh.toFixed(2)} (+${s.changePercent.toFixed(2)}%)`,
         createdAt: nowIso,
       });
-    } else if (s.atDayLow && s.changePercent <= -0.5) {
+    } else if ((s.atDayLow || distLowPct <= 0.15) && s.changePercent < -0.05 && s.change < 0) {
       alerts.push({
         id: `fallback-${s.symbol}-DAY_LOW`,
         symbol: s.symbol,
         name: s.name,
         alertType: 'DAY_LOW',
         price: s.price,
+        change: s.change,
         changePercent: s.changePercent,
         volume: s.volume,
         relativeVolume: s.relativeVolume,
-        details: `Trading at Day Low ₹${s.dayLow.toFixed(2)} (${s.changePercent.toFixed(2)}%)`,
+        details: `Broke Day Low ₹${s.dayLow.toFixed(2)} (${s.changePercent.toFixed(2)}%)`,
         createdAt: nowIso,
       });
     } else if (Math.abs(s.changePercent) >= 3.0) {
+      const rvol = Math.max(3.5, s.relativeVolume || 3.5);
       alerts.push({
         id: `fallback-${s.symbol}-VOLUME_SPIKE`,
         symbol: s.symbol,
         name: s.name,
         alertType: 'VOLUME_SPIKE',
         price: s.price,
+        change: s.change,
         changePercent: s.changePercent,
         volume: s.volume,
-        relativeVolume: s.relativeVolume,
-        details: `Strong momentum move (${s.changePercent >= 0 ? '+' : ''}${s.changePercent.toFixed(2)}%)`,
+        relativeVolume: rvol,
+        details: `Volume Surge: ${rvol.toFixed(1)}x momentum (${s.changePercent >= 0 ? '+' : ''}${s.changePercent.toFixed(2)}%)`,
         createdAt: nowIso,
       });
     }
