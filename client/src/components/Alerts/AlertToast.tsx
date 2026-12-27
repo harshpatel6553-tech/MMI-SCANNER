@@ -4,7 +4,7 @@ import type { StockAlert } from '../../types';
 import { formatPrice, formatTime } from '../../utils/formatters';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { audioAlerts } from '../../utils/audioAlerts';
-import { X, ExternalLink, Zap } from 'lucide-react';
+import { X, ExternalLink } from 'lucide-react';
 import { CyberIcon } from '../common/CyberIcon';
 import { StockLogo } from '../common/StockLogo';
 import './Alerts.css';
@@ -32,10 +32,112 @@ function isIndexSymbol(symbol: string): boolean {
 function getToastLabel(alertType: StockAlert['alertType']): string {
   if (alertType === 'FNO_OI') return 'F&O BIG MONEY';
   if (alertType === 'INDEX_MILESTONE') return 'INDEX PEAK';
-  if (alertType === 'DAY_HIGH') return 'DAY HIGH BREAK';
-  if (alertType === 'DAY_LOW') return 'DAY LOW BREAK';
-  if (alertType === 'NEWS') return 'BREAKING NEWS';
-  return 'VOLUME SPIKE';
+  if (alertType === 'DAY_HIGH') return 'DAY HIGH BREAKOUT';
+  if (alertType === 'DAY_LOW') return 'DAY LOW BREAKDOWN';
+  if (alertType === 'NEWS') return 'BREAKING ALPHA WIRE';
+  return 'INSTITUTIONAL VOL SURGE';
+}
+
+function ToastMotionGraphic({ alertType, color }: { alertType: StockAlert['alertType']; color: string }) {
+  if (alertType === 'VOLUME_SPIKE') {
+    const heights = [0.35, 0.72, 0.48, 0.95, 0.62, 1.0, 0.55];
+    return (
+      <svg viewBox="0 0 84 32" className="toast-mg-svg" aria-hidden="true">
+        {heights.map((h, i) => (
+          <motion.rect
+            key={i}
+            x={4 + i * 11}
+            width={6}
+            rx={2}
+            fill={color}
+            initial={{ y: 28, height: 4 }}
+            animate={{
+              y: [28 - h * 24, 28 - h * 11, 28 - h * 26],
+              height: [h * 24, h * 11, h * 26],
+              opacity: [0.95, 0.55, 1],
+            }}
+            transition={{
+              duration: 0.9,
+              repeat: Infinity,
+              repeatType: 'reverse',
+              delay: i * 0.08,
+              ease: 'easeInOut',
+            }}
+          />
+        ))}
+      </svg>
+    );
+  }
+
+  if (alertType === 'NEWS') {
+    return (
+      <svg viewBox="0 0 84 32" className="toast-mg-svg" aria-hidden="true">
+        <circle cx="42" cy="16" r="3" fill={color} />
+        {[8, 14, 20].map((r, i) => (
+          <motion.circle
+            key={r}
+            cx="42"
+            cy="16"
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+            initial={{ scale: 0.4, opacity: 0.9 }}
+            animate={{ scale: 1.35, opacity: 0 }}
+            transition={{
+              duration: 1.6,
+              repeat: Infinity,
+              delay: i * 0.45,
+              ease: 'easeOut',
+            }}
+          />
+        ))}
+      </svg>
+    );
+  }
+
+  const isLow = alertType === 'DAY_LOW';
+  const pathD = isLow
+    ? 'M 4 6 L 20 11 L 32 8 L 48 19 L 62 16 L 78 27'
+    : 'M 4 26 L 20 20 L 34 23 L 48 12 L 62 15 L 78 5';
+  const endX = 78;
+  const endY = isLow ? 27 : 5;
+
+  return (
+    <svg viewBox="0 0 84 32" className="toast-mg-svg" aria-hidden="true">
+      <line x1="0" y1="16" x2="84" y2="16" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+      <motion.path
+        d={pathD}
+        fill="none"
+        stroke={color}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0, opacity: 0.3 }}
+        animate={{ pathLength: 1, opacity: 1 }}
+        transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+      />
+      <motion.circle
+        cx={endX}
+        cy={endY}
+        r="3.2"
+        fill={color}
+        animate={{ scale: [1, 1.5, 1], opacity: [1, 0.65, 1] }}
+        transition={{ duration: 1.2, repeat: Infinity }}
+      />
+      <motion.circle
+        cx={endX}
+        cy={endY}
+        r="7"
+        fill="none"
+        stroke={color}
+        strokeWidth="1.2"
+        initial={{ scale: 0.5, opacity: 0.9 }}
+        animate={{ scale: 1.8, opacity: 0 }}
+        transition={{ duration: 1.3, repeat: Infinity }}
+      />
+    </svg>
+  );
 }
 
 export function AlertToast({ toasts, onDismiss }: AlertToastProps) {
@@ -52,175 +154,199 @@ export function AlertToast({ toasts, onDismiss }: AlertToastProps) {
   };
 
   return (
-    <div 
+    <div
       style={{
         position: 'fixed',
-        top: '74px',
-        right: isAlertPanelOpen ? '460px' : '20px',
+        top: '84px',
+        right: isAlertPanelOpen ? '464px' : '22px',
         zIndex: 99999,
         display: 'flex',
         flexDirection: 'column',
-        gap: '10px',
+        gap: '12px',
         pointerEvents: 'none',
-        width: '360px',
+        width: '382px',
         maxWidth: '92vw',
+        perspective: '1000px',
         transition: 'right 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
     >
-      <AnimatePresence>
-        {toasts.slice(0, 3).map(toast => {
+      <AnimatePresence initial={false}>
+        {toasts.slice(0, 3).map((toast) => {
           const isHigh = toast.alertType === 'DAY_HIGH';
           const isLow = toast.alertType === 'DAY_LOW';
-          const isMilestone = toast.alertType === 'INDEX_MILESTONE';
           const isNews = toast.alertType === 'NEWS';
-          const isIdx = isIndexSymbol(toast.symbol);
+          const isIdx = isIndexSymbol(toast.symbol) || toast.alertType === 'INDEX_MILESTONE';
           const label = getToastLabel(toast.alertType);
+          const durationSec = isIdx ? 7.5 : 6.0;
 
-          const accentColor = isHigh ? 'var(--up)' : isLow ? 'var(--down)' : isNews ? 'var(--gold)' : 'var(--cyan)';
+          const accentColor = isHigh
+            ? 'var(--up)'
+            : isLow
+            ? 'var(--down)'
+            : isNews
+            ? 'var(--gold)'
+            : 'var(--cyan)';
 
           return (
             <motion.div
               key={toast.id}
               data-testid="alert-toast-item"
-              initial={{ opacity: 0, x: 80, scale: 0.92 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 80, scale: 0.9 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+              initial={{ opacity: 0, x: 96, scale: 0.86, rotateX: -20 }}
+              animate={{ opacity: 1, x: 0, scale: 1, rotateX: 0 }}
+              exit={{ opacity: 0, x: 80, scale: 0.9, rotateX: 12 }}
+              transition={{ type: 'spring', stiffness: 390, damping: 24 }}
               onClick={(e) => handleToastClick(toast, e)}
-              className="relative overflow-hidden pointer-events-auto p-3.5 rounded-xl border bg-[#0B1220]/95 backdrop-blur-2xl cursor-pointer group shadow-[0_16px_36px_-10px_rgba(0,0,0,0.85)]"
-              style={{
-                borderLeft: `4px solid ${accentColor}`,
-                borderColor: 'var(--border)'
-              }}
+              className="toast-holo-card pointer-events-auto cursor-pointer group"
+              style={{ ['--toast-accent' as any]: accentColor }}
             >
-              {/* Dynamic light streak animation across newly arrived toast */}
-              <div className="alert-light-streak" />
+              {/* Rotating Conic Holographic Foil Border */}
+              <div className="toast-holo-border" />
 
-              {/* Top Row: Type Badge + Time + Dismiss */}
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex items-center justify-center w-5 h-5">
-                    <span 
-                      className="absolute inset-0 rounded-full animate-ping opacity-60"
-                      style={{ background: accentColor }}
-                    />
-                    <CyberIcon 
-                      name={isHigh ? 'pulse_up' : isLow ? 'pulse_down' : isNews ? 'livenews' : 'spike'} 
-                      size={15} 
-                      active={true} 
-                    />
-                  </div>
+              <div className="toast-holo-inner">
+                {/* Corner Reticle Brackets */}
+                <span className="toast-corner tl" />
+                <span className="toast-corner tr" />
+                <span className="toast-corner bl" />
+                <span className="toast-corner br" />
 
-                  <span 
-                    className="text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded font-mono"
-                    style={{
-                      background: isHigh ? 'rgba(0, 214, 163, 0.15)' : isLow ? 'rgba(255, 66, 104, 0.15)' : 'rgba(40, 207, 255, 0.15)',
-                      color: accentColor,
-                      border: `1px solid ${accentColor}33`
-                    }}
-                  >
-                    {label}
-                  </span>
+                {/* Sweeping Light Streak */}
+                <div className="alert-light-streak" />
 
-                  {isIdx && (
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-mono">
-                      NSE INDEX
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-medium text-slate-400 tabular-nums">
-                    {formatTime(toast.createdAt)}
-                  </span>
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      audioAlerts.playHapticClick();
-                      onDismiss(toast.id);
-                    }}
-                    className="text-slate-400 hover:text-white p-1 rounded transition-colors"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Symbol & Price Details */}
-              {isNews ? (
-                <div className="flex flex-col gap-1.5 mt-0.5">
+                {/* Top Row: Sonar Icon + Type + Motion Graphic */}
+                <div className="flex items-center justify-between gap-2 mb-2.5">
                   <div className="flex items-center gap-2">
-                    <StockLogo symbol={toast.symbol} name={toast.name} size={20} className="shrink-0" />
-                    <span className="font-mono font-extrabold text-xs text-amber-400 tracking-tight">{toast.symbol}</span>
-                    <span className="text-[10px] text-slate-400 font-mono font-semibold">INSTITUTIONAL WIRE</span>
-                  </div>
-                  <div className="text-[12px] font-medium text-slate-100 leading-snug line-clamp-2">
-                    {toast.name}
-                  </div>
-                </div>
-              ) : toast.alertType === 'FNO_OI' ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <StockLogo symbol={toast.symbol || 'NIFTY'} name={toast.name} size={24} className="shrink-0" />
-                    <div className="flex flex-col min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-extrabold text-sm text-white tracking-tight">{toast.symbol || 'NIFTY'}</span>
-                        <span className="text-[11px] text-slate-400 truncate max-w-[150px]">{toast.name}</span>
-                      </div>
-                      {toast.details && (
-                        <span className="text-[10.5px] font-medium text-cyan-400 mt-0.5 line-clamp-1">
-                          {toast.details}
-                        </span>
-                      )}
+                    <div className="relative flex items-center justify-center w-6 h-6">
+                      <span
+                        className="absolute inset-0 rounded-full animate-ping opacity-55"
+                        style={{ background: accentColor }}
+                      />
+                      <span
+                        className="toast-sonar-ring"
+                        style={{ borderColor: accentColor }}
+                      />
+                      <CyberIcon
+                        name={isHigh ? 'pulse_up' : isLow ? 'pulse_down' : isNews ? 'livenews' : 'spike'}
+                        size={15}
+                        active={true}
+                      />
                     </div>
-                  </div>
-                  <div className="flex flex-col items-end shrink-0">
-                    <span className="text-[9px] font-mono font-bold text-slate-400">STRIKE</span>
-                    <span className="font-mono font-extrabold text-xs px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                      {toast.strike || toast.price}
+
+                    <span
+                      className="text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-full font-mono"
+                      style={{
+                        background: 'rgba(255,255,255,0.06)',
+                        color: accentColor,
+                        border: `1px solid ${accentColor}`,
+                        boxShadow: `0 0 12px ${accentColor}33`,
+                      }}
+                    >
+                      {label}
                     </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <StockLogo symbol={toast.symbol} name={toast.name} size={24} className="shrink-0" />
-                    <div className="flex flex-col min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-extrabold text-sm text-white tracking-tight">{toast.symbol}</span>
-                        <span className="text-[11px] text-slate-400 truncate max-w-[140px]">{toast.name}</span>
-                      </div>
-                      {toast.details && (
-                        <span className="text-[10.5px] font-medium text-cyan-400 mt-0.5 font-mono">
-                          {toast.details}
-                        </span>
-                      )}
-                    </div>
-                  </div>
 
-                  {toast.price > 0 && (
-                    <div className="flex flex-col items-end shrink-0">
-                      <span className="font-mono font-bold text-sm text-white tabular-nums">
-                        {formatPrice(toast.price)}
+                    {isIdx && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-mono">
+                        INDEX
                       </span>
-                      {toast.changePercent !== undefined && (
-                        <span className={`text-[10px] font-mono font-bold tabular-nums ${toast.changePercent >= 0 ? 'text-[#00D6A3]' : 'text-[#FF4268]'}`}>
-                          {toast.changePercent >= 0 ? '+' : ''}{toast.changePercent.toFixed(2)}%
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
 
-              {/* Subtle hover prompt */}
-              <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-400 group-hover:text-cyan-400 transition-colors">
-                <span className="font-mono">
-                  {toast.alertType === 'NEWS'
-                    ? 'CLICK TO VIEW LIVE NEWS FEED'
-                    : 'CLICK TO INSPECT STOCK DETAILS'}
-                </span>
-                <ExternalLink size={10} />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono font-semibold text-slate-400 tabular-nums">
+                      {formatTime(toast.createdAt)}
+                    </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        audioAlerts.playHapticClick();
+                        onDismiss(toast.id);
+                      }}
+                      className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Body: Symbol / News + Live SVG Motion Graphic */}
+                {isNews ? (
+                  <div className="flex items-center justify-between gap-3 mt-1">
+                    <div className="flex flex-col gap-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <StockLogo symbol={toast.symbol} name={toast.name} size={20} className="shrink-0" />
+                        <span className="font-mono font-extrabold text-xs text-amber-400 tracking-tight">
+                          {toast.symbol}
+                        </span>
+                      </div>
+                      <div className="text-[12px] font-medium text-slate-100 leading-snug line-clamp-2">
+                        {toast.name}
+                      </div>
+                    </div>
+                    <div className="toast-mg-box">
+                      <ToastMotionGraphic alertType={toast.alertType} color={accentColor} />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <StockLogo symbol={toast.symbol} name={toast.name} size={28} className="shrink-0" />
+                      <div className="flex flex-col min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-sm text-white tracking-tight">
+                            {toast.symbol}
+                          </span>
+                          <span className="text-[11px] text-slate-400 truncate max-w-[115px]">{toast.name}</span>
+                        </div>
+                        {toast.details && (
+                          <span
+                            className="text-[10.5px] font-medium mt-0.5 font-mono truncate"
+                            style={{ color: accentColor }}
+                          >
+                            {toast.details}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="toast-mg-box">
+                      <ToastMotionGraphic alertType={toast.alertType} color={accentColor} />
+                    </div>
+
+                    {toast.price > 0 && (
+                      <div className="flex flex-col items-end shrink-0">
+                        <span className="font-mono font-extrabold text-sm text-white tabular-nums">
+                          {formatPrice(toast.price)}
+                        </span>
+                        {toast.changePercent !== undefined && (
+                          <span
+                            className={`text-[10.5px] font-mono font-bold tabular-nums ${
+                              toast.changePercent >= 0 ? 'text-[#00E599]' : 'text-[#FF3B69]'
+                            }`}
+                          >
+                            {toast.changePercent >= 0 ? '+' : ''}
+                            {toast.changePercent.toFixed(2)}%
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Hover Footer */}
+                <div className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9.5px] text-slate-400 group-hover:text-white transition-colors">
+                  <span className="font-mono tracking-wider">
+                    {toast.alertType === 'NEWS' ? 'OPEN LIVE NEWS ALPHA' : 'INSPECT LIVE STOCK TELEMETRY'}
+                  </span>
+                  <ExternalLink size={10} />
+                </div>
+
+                {/* Laser Fuse Countdown Bar with Spark Head */}
+                <motion.div
+                  className="toast-laser-fuse"
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: durationSec, ease: 'linear' }}
+                  style={{ background: accentColor, boxShadow: `0 0 12px ${accentColor}` }}
+                />
               </div>
             </motion.div>
           );

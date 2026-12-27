@@ -51,9 +51,9 @@ export default {
         'standard': 'var(--ease-standard)',
       },
       fontFamily: {
-        sans: ['Outfit', 'sans-serif'],
-        display: ['Plus Jakarta Sans', 'sans-serif'],
-        mono: ['Space Grotesk', 'monospace'],
+        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        display: ['Syne', 'Space Grotesk', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
       },
       borderRadius: {
         sm: "var(--radius-sm)",

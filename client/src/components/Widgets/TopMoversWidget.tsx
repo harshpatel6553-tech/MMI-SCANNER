@@ -83,6 +83,9 @@ function TopMoversContent({ allStocks, priceFlash }: { allStocks: StockData[]; p
               style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
             >
               {top5.map((g, idx) => {
+                const range = g.dayHigh - g.dayLow;
+                const rangePct = range > 0 ? Math.max(0, Math.min(100, ((g.price - g.dayLow) / range) * 100)) : 50;
+                const isUp = g.changePercent >= 0;
                 return (
                   <motion.div 
                     className="mover-row-item" 
@@ -94,7 +97,7 @@ function TopMoversContent({ allStocks, priceFlash }: { allStocks: StockData[]; p
                       audioAlerts.playClickHaptic();
                       setSelectedStock(g.symbol);
                     }}
-                    title={`Click to inspect ${g.symbol}`}
+                    title={`Click to inspect ${g.symbol} — ${rangePct.toFixed(0)}% of day range`}
                   >
                     <div className="mover-identity-group">
                       <StockLogo symbol={g.symbol} name={g.name} size={26} className="shrink-0" />
@@ -104,14 +107,20 @@ function TopMoversContent({ allStocks, priceFlash }: { allStocks: StockData[]; p
                       </div>
                     </div>
 
-                    <div className="mover-spark-wrap">
-                      <svg className="spark-svg" viewBox="0 0 54 22">
-                        {tab === 'gainers' ? (
-                          <polyline points="0,18 9,15 18,17 27,11 36,13 45,6 54,3" fill="none" stroke="var(--up)" strokeWidth="2" strokeLinecap="round" />
-                        ) : (
-                          <polyline points="0,4 9,7 18,5 27,12 36,10 45,16 54,19" fill="none" stroke="var(--down)" strokeWidth="2" strokeLinecap="round" />
-                        )}
-                      </svg>
+                    <div className="mover-range-wrap" title={`Day Range: ₹${g.dayLow.toFixed(0)} – ₹${g.dayHigh.toFixed(0)}`}>
+                      <div className="mover-range-track">
+                        <div
+                          className={`mover-range-fill ${isUp ? 'bull' : 'bear'}`}
+                          style={{ width: `${rangePct}%` }}
+                        />
+                        <span
+                          className={`mover-range-dot ${isUp ? 'bull' : 'bear'}`}
+                          style={{ left: `${rangePct}%` }}
+                        />
+                      </div>
+                      <span className="mover-range-label font-mono tabular-nums">
+                        {rangePct.toFixed(0)}% RNG
+                      </span>
                     </div>
 
                     <div className="mover-price-column font-mono tabular-nums">

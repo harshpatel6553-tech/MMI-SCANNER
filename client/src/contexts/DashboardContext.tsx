@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+export type UiTheme = 'liquidity' | 'onyx' | 'emerald';
+
 export const PATH_TO_TAB: Record<string, string> = {
   '/': 'Overview',
   '/overview': 'Overview',
@@ -62,6 +64,10 @@ interface DashboardContextType {
   setSelectedStock: (symbol: string | null) => void;
   isAlertPanelOpen: boolean;
   setIsAlertPanelOpen: (open: boolean) => void;
+  theme: UiTheme;
+  setTheme: (theme: UiTheme) => void;
+  sidebarCollapsed: boolean;
+  toggleSidebar: () => void;
 }
 
 const DashboardContext = createContext<DashboardContextType | undefined>(undefined);
@@ -71,8 +77,29 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   const [preferences, setPreferences] = useState<DashboardPreferences>(() => {
-    const saved = localStorage.getItem('mmi-dashboard-prefs');
-    return saved ? JSON.parse(saved) : DEFAULT_PREFERENCES;
+    try {
+      const saved = localStorage.getItem('mmi-dashboard-prefs');
+      return saved ? JSON.parse(saved) : DEFAULT_PREFERENCES;
+    } catch {
+      return DEFAULT_PREFERENCES;
+    }
+  });
+
+  const [theme, setTheme] = useState<UiTheme>(() => {
+    try {
+      const saved = localStorage.getItem('mmi-ui-theme') as UiTheme | null;
+      return saved === 'liquidity' || saved === 'onyx' || saved === 'emerald' ? saved : 'liquidity';
+    } catch {
+      return 'liquidity';
+    }
+  });
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('mmi-sidebar-collapsed') === 'true';
+    } catch {
+      return false;
+    }
   });
 
   const [isCustomizing, setIsCustomizing] = useState(false);
@@ -86,6 +113,21 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStock, setSelectedStock] = useState<string | null>(null);
   const [isAlertPanelOpen, setIsAlertPanelOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('mmi-ui-theme', theme);
+    } catch {}
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mmi-sidebar-collapsed', String(sidebarCollapsed));
+    } catch {}
+  }, [sidebarCollapsed]);
+
+  const toggleSidebar = () => setSidebarCollapsed((prev) => !prev);
 
   // Synchronize state when browser URL changes (back/forward or direct link)
   useEffect(() => {
@@ -116,7 +158,27 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const resetPreferences = () => setPreferences(DEFAULT_PREFERENCES);
 
   return (
-    <DashboardContext.Provider value={{ preferences, toggleWidget, resetPreferences, isCustomizing, setIsCustomizing, activeTab, setActiveTab, searchQuery, setSearchQuery, selectedStock, setSelectedStock, isAlertPanelOpen, setIsAlertPanelOpen }}>
+    <DashboardContext.Provider
+      value={{
+        preferences,
+        toggleWidget,
+        resetPreferences,
+        isCustomizing,
+        setIsCustomizing,
+        activeTab,
+        setActiveTab,
+        searchQuery,
+        setSearchQuery,
+        selectedStock,
+        setSelectedStock,
+        isAlertPanelOpen,
+        setIsAlertPanelOpen,
+        theme,
+        setTheme,
+        sidebarCollapsed,
+        toggleSidebar,
+      }}
+    >
       {children}
     </DashboardContext.Provider>
   );

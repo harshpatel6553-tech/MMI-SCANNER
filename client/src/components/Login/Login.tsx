@@ -4,11 +4,14 @@ import { supabase } from '../../supabaseClient';
 import { useAuth } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Mail, Eye, EyeOff, ShieldCheck, Zap, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ThreeHorizonScene } from '../Spatial3D/ThreeHorizonScene';
+import { useDashboard } from '../../contexts/DashboardContext';
 import './Login.css';
 
 export function Login() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { theme, setTheme } = useDashboard();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -87,15 +90,36 @@ export function Login() {
 
   return (
     <div className="institutional-auth-wrapper">
-      {/* Precision Ambient Background */}
-      <div className="auth-ambient-glow" />
-      <div className="auth-grid-overlay" />
+      {/* Interactive 3D WebGL Horizon */}
+      <ThreeHorizonScene bullRatio={0.64} />
+
+      {/* Top Floating Theme Pills */}
+      <div style={{ position: 'fixed', top: 18, right: 20, zIndex: 20 }}>
+        <div className="theme-switcher">
+          {([
+            { id: 'liquidity', label: 'Liquidity', dot: '#2DD4BF' },
+            { id: 'onyx', label: 'Dalal Onyx', dot: '#F59E0B' },
+            { id: 'emerald', label: 'Emerald', dot: '#00F59B' },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`theme-pill-btn ${theme === t.id ? 'active' : ''}`}
+              onClick={() => setTheme(t.id)}
+            >
+              <span className="theme-swatch-dot" style={{ background: t.dot }} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Center Auth Console */}
       <motion.div
         className="auth-card-container"
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
+        style={{ zIndex: 5 }}
+        initial={{ opacity: 0, y: 24, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.7, ease: [0.32, 0.72, 0, 1] }}
       >
         {/* Double-Bezel Hardware Shell */}
@@ -116,19 +140,19 @@ export function Login() {
             {/* Header & Brand Emblem */}
             <div className="auth-brand-header">
               <div className="vanguard-eyebrow-badge">
-                <span className="dot cyan" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00d4ff', boxShadow: '0 0 8px #00d4ff' }} />
-                <span>INSTITUTIONAL PORTAL</span>
+                <span className="dot cyan" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--cyan)', boxShadow: '0 0 8px var(--cyan)' }} />
+                <span>MMI SPATIAL OS · 3D TERMINAL</span>
               </div>
               <div className="auth-emblem">
                 <Zap size={22} strokeWidth={1.5} className="text-cyan-400" />
               </div>
-              <div className="auth-brand-title">MMI TERMINAL</div>
+              <div className="auth-brand-title">MARKET MINDS OS</div>
               <div className="auth-brand-sub">
                 {isForgotPassword
                   ? 'Account Recovery Protocol'
                   : isSignUp
                   ? 'Register for Institutional Market Telemetry'
-                  : 'Algorithmic Breakouts & F&O Command Center'}
+                  : 'Institutional Equity Radar & Breakout Terminal'}
               </div>
             </div>
 

@@ -14,7 +14,7 @@ const AVATARS = [
   'https://api.dicebear.com/7.x/avataaars/svg?seed=Mia'
 ];
 
-export function ProfileDropdown() {
+export function ProfileDropdown({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { setActiveTab } = useDashboard();
@@ -75,13 +75,31 @@ export function ProfileDropdown() {
   const username = user?.email ? user.email.split('@')[0] : 'Guest Trader';
 
   return (
-    <div className="profile-dropdown-container" ref={dropdownRef}>
-      {/* Sleek User Card Trigger inside Sidebar */}
-      <div 
-        className={`profile-user-card ${isOpen ? 'is-open' : ''}`}
-        onClick={() => setIsOpen(!isOpen)}
-        title={user ? user.email : 'Terminal Open Access'}
-      >
+    <div className={`profile-dropdown-container ${compact ? 'is-compact' : ''}`} ref={dropdownRef}>
+      {compact ? (
+        <button
+          type="button"
+          className={`profile-compact-trigger ${isOpen ? 'is-open' : ''}`}
+          onClick={() => setIsOpen(!isOpen)}
+          title={user ? user.email : 'Account Profile'}
+        >
+          <div className="profile-card-avatar" style={{ width: 28, height: 28 }}>
+            {selectedAvatar ? (
+              <img src={selectedAvatar} alt="User Avatar" className="avatar-image" />
+            ) : (
+              <div className="avatar-initials" style={{ fontSize: 10.5 }}>
+                {user ? getInitials() : <User size={14} />}
+              </div>
+            )}
+            <div className="status-indicator online" />
+          </div>
+        </button>
+      ) : (
+        <div
+          className={`profile-user-card ${isOpen ? 'is-open' : ''}`}
+          onClick={() => setIsOpen(!isOpen)}
+          title={user ? user.email : 'Terminal Open Access'}
+        >
         <div className="profile-card-avatar">
           {selectedAvatar ? (
             <img src={selectedAvatar} alt="User Avatar" className="avatar-image" />
@@ -102,16 +120,17 @@ export function ProfileDropdown() {
           </div>
         </div>
 
-        <div className="profile-card-chevron">
-          <ChevronUp 
-            size={14} 
-            style={{ 
-              transform: isOpen ? 'rotate(180deg)' : 'none', 
-              transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)' 
-            }} 
-          />
+          <div className="profile-card-chevron">
+            <ChevronUp
+              size={14}
+              style={{
+                transform: isOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+              }}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Floating Menu positioned cleanly above sidebar footer */}
       {isOpen && (

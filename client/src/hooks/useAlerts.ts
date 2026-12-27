@@ -744,5 +744,61 @@ export function useAlerts(stocks?: StockData[]) {
     toastTimersRef.current.clear();
   }, []);
 
-  return { toasts, alertHistory, dismissToast, clearAll };
+  const demoCounterRef = useRef(0);
+
+  const triggerDemoAlert = useCallback(() => {
+    const samples: StockAlert[] = [
+      {
+        id: `demo-dh-${Date.now()}`,
+        symbol: 'RELIANCE',
+        name: 'Reliance Industries Ltd.',
+        alertType: 'DAY_HIGH',
+        price: 1584.4,
+        change: 38.9,
+        changePercent: 2.52,
+        volume: 9420000,
+        details: 'Cleared previous Day High · New Session Peak at ₹1,584.40',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: `demo-vs-${Date.now()}`,
+        symbol: 'TATAMOTORS',
+        name: 'Tata Motors Ltd.',
+        alertType: 'VOLUME_SPIKE',
+        price: 786.25,
+        change: 29.15,
+        changePercent: 3.85,
+        relativeVolume: 4.8,
+        volume: 21500000,
+        details: 'Volume Surge: 4.8x institutional velocity',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: `demo-dl-${Date.now()}`,
+        symbol: 'INFY',
+        name: 'Infosys Ltd.',
+        alertType: 'DAY_LOW',
+        price: 1842.1,
+        change: -41.5,
+        changePercent: -2.2,
+        volume: 6810000,
+        details: 'Broke Day Low level · New Session Low at ₹1,842.10',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: `demo-nw-${Date.now()}`,
+        symbol: '@RedboxIndia',
+        name: 'SEBI approves faster T+0 settlement expansion across top 500 Nifty equities from next cycle',
+        alertType: 'NEWS',
+        price: 0,
+        details: 'Institutional News Wire',
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const sample = samples[demoCounterRef.current % samples.length];
+    demoCounterRef.current += 1;
+    triggerLiveAlert(sample);
+  }, [triggerLiveAlert]);
+
+  return { toasts, alertHistory, dismissToast, clearAll, triggerDemoAlert };
 }

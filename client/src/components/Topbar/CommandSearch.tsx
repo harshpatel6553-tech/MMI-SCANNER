@@ -187,30 +187,30 @@ export const CommandSearch: FC<Props> = ({ items = DEFAULT_ITEMS }) => {
             />
         )}
       </AnimatePresence>
-      <div className="relative z-[10000] h-9 w-40 xl:w-52 flex-shrink-0">
+      <div className="relative z-[10000] h-8 w-32 flex-shrink-0">
         <AnimatePresence mode="popLayout">
           {!isOpen ? (
             <motion.button
               key="trigger"
               layoutId="command-pallete"
               onClick={() => setIsOpen(true)}
-              className="group absolute top-0 left-0 flex h-10 w-full items-center gap-3 overflow-hidden rounded-lg border bg-transparent px-4 py-2 text-[var(--text-2)] shadow-sm hover:text-[var(--text-1)] border-[var(--border)]"
+              className="group absolute top-0 left-0 flex h-8 w-full items-center gap-2 overflow-hidden rounded-full border bg-white/[0.03] px-3 text-[var(--text-2)] shadow-sm hover:text-[var(--text-1)] hover:border-[var(--ui-hover-border)] border-[var(--border-soft)]"
               transition={sharedTransition}
             >
               <motion.div layoutId="search-icon" transition={sharedTransition}>
-                <Search size={16} className="opacity-40" />
+                <Search size={13} className="opacity-55" />
               </motion.div>
               <motion.span
                 layoutId="search-text"
                 transition={sharedTransition}
-                className="pr-8 text-sm font-medium"
+                className="text-xs font-medium truncate pr-6"
               >
-                Search...
+                Search
               </motion.span>
               <motion.kbd
                 layoutId="search-shortcut"
                 transition={sharedTransition}
-                className="absolute right-2 rounded border px-2 py-0.5 text-[14px] font-bold border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-2)] group-hover:text-[var(--text-1)]"
+                className="absolute right-1.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-2)] group-hover:text-[var(--text-1)]"
               >
                 ⌘K
               </motion.kbd>
@@ -219,7 +219,7 @@ export const CommandSearch: FC<Props> = ({ items = DEFAULT_ITEMS }) => {
             <motion.div
               layoutId="command-pallete"
               transition={sharedTransition}
-              className="absolute top-0 -left-2 z-[10000] flex h-80 w-xs flex-col overflow-hidden rounded-2xl border-[1.4px] shadow-2xl md:w-[400px] bg-[var(--bg-surface)] border-[var(--border)]"
+              className="absolute top-0 right-0 z-[10000] flex h-80 w-[320px] sm:w-[400px] flex-col overflow-hidden rounded-2xl border-[1.4px] shadow-2xl bg-[var(--bg-surface)] border-[var(--border)]"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center border-b-[1.4px] px-4 py-3.5 border-[var(--border)]">

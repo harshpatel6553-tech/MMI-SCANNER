@@ -89,7 +89,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          'vendor-charts': ['lightweight-charts'],
+          'vendor-three': ['three'],
           'vendor-recharts': ['recharts'],
           'vendor-motion': ['framer-motion'],
           'vendor-icons': ['lucide-react'],

@@ -1,48 +1,69 @@
 import React, { useState, useEffect } from 'react';
 import { CyberIcon } from '../common/CyberIcon';
+import { ThreeHorizonScene } from '../Spatial3D/ThreeHorizonScene';
+import { useDashboard, type UiTheme } from '../../contexts/DashboardContext';
 import './MaintenanceCountdown.css';
 
-// Scheduled launch timestamp: Tomorrow, Sept 24, 2026 at 09:18:00 AM IST (+05:30)
-export const TARGET_LAUNCH_TIME = new Date('2026-09-24T09:18:00+05:30').getTime();
+// Scheduled auto-unlock timestamp: Tuesday, Dec 29, 2026 at 09:30:00 AM IST (+05:30)
+export const TARGET_LAUNCH_TIME = new Date('2026-12-29T09:30:00+05:30').getTime();
+
+const THEME_OPTIONS: { id: UiTheme; label: string; dotColor: string }[] = [
+  { id: 'liquidity', label: 'Liquidity', dotColor: '#2DD4BF' },
+  { id: 'onyx', label: 'Dalal Onyx', dotColor: '#F59E0B' },
+  { id: 'emerald', label: 'Emerald', dotColor: '#00F59B' },
+];
 
 interface MaintenanceCountdownProps {
   onUnlock: () => void;
 }
 
 export function MaintenanceCountdown({ onUnlock }: MaintenanceCountdownProps) {
-  const [timeLeft, setTimeLeft] = useState<{ hours: number; minutes: number; seconds: number; isExpired: boolean }>({
+  const { theme, setTheme } = useDashboard();
+
+  const [timeLeft, setTimeLeft] = useState({
+    days: 0,
     hours: 0,
     minutes: 0,
     seconds: 0,
-    isExpired: false
+    isExpired: false,
   });
-  const [istTime, setIstTime] = useState<string>('');
+
+  const [istTime, setIstTime] = useState('');
 
   useEffect(() => {
-    const pad = (n: number) => n.toString().padStart(2, '0');
-
     const calculate = () => {
       const now = Date.now();
       const diff = TARGET_LAUNCH_TIME - now;
 
-      // Update live IST clock string
-      const d = new Date();
-      const utc = d.getTime() + d.getTimezoneOffset() * 60000;
-      const ist = new Date(utc + 3600000 * 5.5);
-      setIstTime(`${pad(ist.getHours())}:${pad(ist.getMinutes())}:${pad(ist.getSeconds())} IST`);
+      try {
+        const istFormatter = new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        setIstTime(istFormatter.format(new Date(now)) + ' IST');
+      } catch {
+        setIstTime(new Date(now).toTimeString().slice(0, 8) + ' IST');
+      }
 
       if (diff <= 0) {
-        setTimeLeft({ hours: 0, minutes: 0, seconds: 0, isExpired: true });
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true });
         onUnlock();
         return;
       }
 
       const totalSec = Math.floor(diff / 1000);
-      const hours = Math.floor(totalSec / 3600);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
       const minutes = Math.floor((totalSec % 3600) / 60);
       const seconds = totalSec % 60;
 
-      setTimeLeft({ hours, minutes, seconds, isExpired: false });
+      setTimeLeft({ days, hours, minutes, seconds, isExpired: false });
     };
 
     calculate();
@@ -54,125 +75,202 @@ export function MaintenanceCountdown({ onUnlock }: MaintenanceCountdownProps) {
 
   return (
     <div className="maintenance-wrapper">
-      {/* Ambient background glows */}
-      <div className="maintenance-ambient-1" />
-      <div className="maintenance-ambient-2" />
-      <div className="maintenance-matrix-bg" />
+      {/* Live 3D Spatial OS MMI Hologram WebGL Backdrop */}
+      <div className="spatial-webgl-backdrop" aria-hidden="true">
+        <ThreeHorizonScene bullRatio={0.62} />
+      </div>
+      <div className="maintenance-grid-overlay" aria-hidden="true" />
 
-      {/* Header Bar */}
-      <header className="maintenance-header">
-        <div className="maintenance-brand">
-          <div className="maintenance-brand-mark" style={{ background: '#ffffff', padding: 2, overflow: 'hidden' }}>
-            <img src="/logo.jpg" alt="MMI Logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 7 }} />
+      {/* Floating Spatial Glass Header Pill */}
+      <header className="maintenance-header-wrap">
+        <div className="maintenance-header">
+          <div className="maintenance-brand">
+            <div className="maintenance-brand-mark">
+              <img src="/logo.jpg" alt="MMI Logo" />
+            </div>
+            <div>
+              <div className="maintenance-brand-title">
+                MMI OS <span className="maintenance-brand-chip">SPATIAL</span>
+              </div>
+              <div className="maintenance-brand-subtitle">MARKET MINDS TERMINAL</div>
+            </div>
           </div>
-          <div>
-            <div className="maintenance-brand-title">Market Minds</div>
-            <div className="maintenance-brand-subtitle">TERMINAL 2.0 UPGRADE</div>
-          </div>
-        </div>
 
-        <div className="maintenance-clock tabular-nums">
-          LIVE: {istTime || 'SYNCHRONIZING...'}
+          <div className="maintenance-header-right">
+            <div className="maintenance-theme-switcher" role="group" aria-label="Theme Switcher">
+              {THEME_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTheme(opt.id)}
+                  className={`maintenance-theme-btn ${theme === opt.id ? 'active' : ''}`}
+                >
+                  <span
+                    className="maintenance-theme-dot"
+                    style={{ backgroundColor: opt.dotColor }}
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="maintenance-clock tabular-nums">
+              <span className="maintenance-clock-dot" />
+              <span>{istTime || 'SYNCHRONIZING IST...'}</span>
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* Center Hype HUD Card */}
-      <main className="maintenance-card">
-        {/* Pulsing Status Beacon */}
-        <div className="maintenance-badge">
-          <span className="maintenance-badge-ping" />
-          <span>SCHEDULED UPGRADE IN PROGRESS</span>
-        </div>
-
-        {/* Headlines */}
-        <h1 className="maintenance-title">
-          MMI WEBSITE IS <br />
-          <span className="maintenance-highlight">UNDER MAINTENANCE</span>
-        </h1>
-
-        <div className="maintenance-subtitle">
-          <CyberIcon name="spike" size={16} />
-          <span>READY TO PUSH NEW CRAZY UPDATE</span>
-          <CyberIcon name="spike" size={16} />
-        </div>
-
-        {/* Live Countdown Display */}
-        <div className="countdown-grid">
-          <div className="countdown-box">
-            <span className="countdown-digits tabular-nums">{pad(timeLeft.hours)}</span>
-            <span className="countdown-label">HOURS</span>
+      {/* Center Frosted Double-Bezel Hero Card */}
+      <main className="maintenance-shell">
+        <section className="maintenance-card">
+          {/* Animated Motion-Graphics Radar Status Beacon */}
+          <div className="maintenance-badge">
+            <span className="maintenance-radar-svg" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" />
+                <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.5" />
+                <circle cx="12" cy="12" r="2" fill="currentColor" />
+                <path
+                  className="maintenance-radar-sweep"
+                  d="M12 12 L19.5 6.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+            <span>SCHEDULED UPGRADE · AUTO-UNLOCK ARMED</span>
           </div>
 
-          <div className="countdown-separator">:</div>
+          {/* Architectural Display Headline */}
+          <h1 className="maintenance-title">
+            MMI TERMINAL IS <br />
+            <span className="maintenance-highlight">UNDER MAINTENANCE</span>
+          </h1>
 
-          <div className="countdown-box">
-            <span className="countdown-digits tabular-nums">{pad(timeLeft.minutes)}</span>
-            <span className="countdown-label">MINUTES</span>
+          {/* Motion-Graphics Market Telemetry Waveform */}
+          <div className="maintenance-waveform-row">
+            <svg className="maintenance-wave-svg" viewBox="0 0 220 26" fill="none" aria-hidden="true">
+              <path
+                className="maintenance-wave-track"
+                d="M2 13 H42 L52 6 L62 20 L74 4 L86 22 L98 10 L110 13 H218"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                className="maintenance-wave-pulse"
+                d="M2 13 H42 L52 6 L62 20 L74 4 L86 22 L98 10 L110 13 H218"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </div>
 
-          <div className="countdown-separator">:</div>
+          <p className="maintenance-subtitle">
+            DEPLOYING SPATIAL OS ENGINE &amp; LIVE TAPE TELEMETRY
+          </p>
 
-          <div className="countdown-box">
-            <span className="countdown-digits tabular-nums">{pad(timeLeft.seconds)}</span>
-            <span className="countdown-label">SECONDS</span>
+          {/* Live Precision Countdown Matrix */}
+          <div className="countdown-grid" role="timer" aria-live="polite">
+            <div className="countdown-box">
+              <div className="countdown-digits tabular-nums">{pad(timeLeft.days)}</div>
+              <div className="countdown-label">DAYS</div>
+            </div>
+
+            <div className="countdown-separator" aria-hidden="true">:</div>
+
+            <div className="countdown-box">
+              <div className="countdown-digits tabular-nums">{pad(timeLeft.hours)}</div>
+              <div className="countdown-label">HOURS</div>
+            </div>
+
+            <div className="countdown-separator" aria-hidden="true">:</div>
+
+            <div className="countdown-box">
+              <div className="countdown-digits tabular-nums">{pad(timeLeft.minutes)}</div>
+              <div className="countdown-label">MINUTES</div>
+            </div>
+
+            <div className="countdown-separator" aria-hidden="true">:</div>
+
+            <div className="countdown-box">
+              <div className="countdown-digits tabular-nums">{pad(timeLeft.seconds)}</div>
+              <div className="countdown-label">SECONDS</div>
+            </div>
           </div>
-        </div>
 
-        {/* Teaser Bento Grid */}
-        <div className="maintenance-teasers">
-          <div className="teaser-card">
-            <span className="teaser-icon">⚡</span>
-            <div className="teaser-title">120 FPS Zero-Jitter Tape</div>
-            <div className="teaser-desc">Ultra-fluid liquidity scanning with zero DOM freeze and real-time Day High/Low breaks.</div>
+          {/* Explicit Tuesday 09:30 AM IST Auto-Unlock Strip */}
+          <div className="maintenance-unlock-strip">
+            <span className="maintenance-unlock-pill">AUTO-OPENS</span>
+            <span className="maintenance-unlock-date">
+              TUESDAY, DEC 29, 2026 · 09:30 AM IST
+            </span>
           </div>
 
-          <div className="teaser-card">
-            <span className="teaser-icon">🟩</span>
-            <div className="teaser-title">Cyber Glass Bento Heatmap</div>
-            <div className="teaser-desc">Finviz-grade multi-stop luminescence with volume-weighted sector clusters.</div>
+          {/* Updated Spatial OS Feature Teaser Bento Grid */}
+          <div className="maintenance-teasers">
+            <div className="teaser-card">
+              <div className="teaser-icon-wrap">
+                <CyberIcon name="table" size={18} />
+              </div>
+              <div className="teaser-title">500+ NSE Screener</div>
+              <div className="teaser-desc">
+                Real-time breadth distribution, price action &amp; tape velocity across cash equities.
+              </div>
+            </div>
+
+            <div className="teaser-card">
+              <div className="teaser-icon-wrap">
+                <CyberIcon name="heatmap" size={18} />
+              </div>
+              <div className="teaser-title">Spatial Heatmap</div>
+              <div className="teaser-desc">
+                Live sector pulse matrices, capital rotation maps &amp; dynamic treemap telemetry.
+              </div>
+            </div>
+
+            <div className="teaser-card">
+              <div className="teaser-icon-wrap">
+                <CyberIcon name="spike" size={18} />
+              </div>
+              <div className="teaser-title">Motion Radar Alerts</div>
+              <div className="teaser-desc">
+                Animated SVG volume spike callouts, day-high breakouts &amp; live alert pop-ups.
+              </div>
+            </div>
+
+            <div className="teaser-card">
+              <div className="teaser-icon-wrap">
+                <CyberIcon name="papertrading" size={18} />
+              </div>
+              <div className="teaser-title">Technical &amp; Paper Desk</div>
+              <div className="teaser-desc">
+                Multi-timeframe charts with AI setup confluence &amp; real-time virtual execution.
+              </div>
+            </div>
           </div>
 
-          <div className="teaser-card">
-            <span className="teaser-icon">📡</span>
-            <div className="teaser-title">Radar Alert Command Center</div>
-            <div className="teaser-desc">Crisp unblurred overlay, audio breakout chimes, and instant 6-category filtering.</div>
+          {/* Auto-Unlock Notice Bar */}
+          <div className="maintenance-lockdown-bar">
+            <span className="maintenance-lockdown-dot" />
+            <span>
+              MAINTENANCE LOCK ACTIVE · ACCESS RESTORES AUTOMATICALLY ON TUESDAY AT 09:30 AM IST
+            </span>
           </div>
-
-          <div className="teaser-card">
-            <span className="teaser-icon">📊</span>
-            <div className="teaser-title">Sector Breadth Telemetry</div>
-            <div className="teaser-desc">Real-time advance/decline distribution, relative volume multipliers, and trend bias.</div>
-          </div>
-        </div>
-
-        {/* Total Lockdown Status (Zero Bypass / Zero Backdoor) */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 12,
-          padding: '18px 24px',
-          background: 'rgba(244, 63, 94, 0.08)',
-          border: '1px solid rgba(244, 63, 94, 0.28)',
-          borderRadius: 14,
-          fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 12,
-          color: '#fda4af',
-          fontWeight: 700,
-          letterSpacing: '0.06em',
-          textTransform: 'uppercase',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
-        }}>
-          <span style={{ fontSize: 18 }}>🔒</span>
-          <span>TOTAL SYSTEM LOCKDOWN · NOT EVEN ADMIN IS PERMITTED UNTIL 09:18 AM IST</span>
-        </div>
+        </section>
       </main>
 
       {/* Footer */}
       <footer className="maintenance-footer">
-        <span>● TARGET LAUNCH: SEP 24, 2026 @ 09:18 AM IST</span>
-        <span>•</span>
-        <span>MARKET MINDS ARCHITECTURE</span>
+        <span>AUTO-UNLOCK: TUE DEC 29, 2026 @ 09:30 AM IST</span>
+        <span aria-hidden="true">•</span>
+        <span>MMI SPATIAL OS</span>
       </footer>
     </div>
   );

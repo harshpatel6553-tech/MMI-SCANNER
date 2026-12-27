@@ -15,8 +15,8 @@ export function AnimatedBackground() {
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
-    // Particle nodes for subtle 3D spatial depth
-    const particleCount = Math.min(45, Math.floor((width * height) / 28000));
+    // Subtle ambient particle depth that adapts to the active UI theme
+    const particleCount = Math.min(34, Math.floor((width * height) / 36000));
     const particles: Array<{
       x: number;
       y: number;
@@ -25,21 +25,25 @@ export function AnimatedBackground() {
       vy: number;
       size: number;
       alpha: number;
-      color: string;
+      idx: number;
     }> = [];
 
-    const colors = ['#00d4ff', '#00f59b', '#38bdf8', '#818cf8'];
+    const themePalettes: Record<string, string[]> = {
+      obsidian: ['#E5C17A', '#10B981', '#CBD5E1', '#B89550'],
+      carbon: ['#E4E4E7', '#A1A1AA', '#10B981', '#71717A'],
+      cyber: ['#00d4ff', '#00f59b', '#38bdf8', '#818cf8'],
+    };
 
     for (let i = 0; i < particleCount; i++) {
       particles.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        z: Math.random() * 2 + 0.5,
-        vx: (Math.random() - 0.5) * 0.35,
-        vy: (Math.random() - 0.5) * 0.35,
-        size: Math.random() * 1.8 + 0.8,
-        alpha: Math.random() * 0.45 + 0.15,
-        color: colors[Math.floor(Math.random() * colors.length)],
+        z: Math.random() * 1.8 + 0.5,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: (Math.random() - 0.5) * 0.25,
+        size: Math.random() * 1.5 + 0.7,
+        alpha: Math.random() * 0.3 + 0.1,
+        idx: i % 4,
       });
     }
 
@@ -63,24 +67,24 @@ export function AnimatedBackground() {
     window.addEventListener('resize', handleResize, { passive: true });
 
     const render = () => {
-      // Smooth mouse lerp
       mouseX += (targetMouseX - mouseX) * 0.05;
       mouseY += (targetMouseY - mouseY) * 0.05;
 
+      const activeTheme = document.documentElement.dataset.theme || 'obsidian';
+      const palette = themePalettes[activeTheme] || themePalettes.obsidian;
+
       ctx.clearRect(0, 0, width, height);
 
-      // Render subtle connections & particle nodes
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
+        const color = palette[p.idx];
 
-        // 3D parallax offset driven by mouse position and particle depth (z)
-        const parallaxX = (mouseX - width / 2) * (0.015 * p.z);
-        const parallaxY = (mouseY - height / 2) * (0.015 * p.z);
+        const parallaxX = (mouseX - width / 2) * (0.012 * p.z);
+        const parallaxY = (mouseY - height / 2) * (0.012 * p.z);
 
         p.x += p.vx;
         p.y += p.vy;
 
-        // Wrap around boundaries
         if (p.x < 0) p.x = width;
         if (p.x > width) p.x = 0;
         if (p.y < 0) p.y = height;
@@ -91,25 +95,24 @@ export function AnimatedBackground() {
 
         ctx.beginPath();
         ctx.arc(drawX, drawY, p.size * p.z, 0, Math.PI * 2);
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = color;
         ctx.globalAlpha = p.alpha;
-        ctx.shadowBlur = 10;
-        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = color;
         ctx.fill();
 
-        // Connect nearby nodes
         for (let j = i + 1; j < particles.length; j++) {
           const p2 = particles[j];
           const dx = p.x - p2.x;
           const dy = p.y - p2.y;
           const dist = Math.hypot(dx, dy);
 
-          if (dist < 120) {
+          if (dist < 115) {
             ctx.beginPath();
             ctx.moveTo(drawX, drawY);
             ctx.lineTo(p2.x + parallaxX, p2.y + parallaxY);
-            ctx.strokeStyle = '#00d4ff';
-            ctx.globalAlpha = (1 - dist / 120) * 0.08;
+            ctx.strokeStyle = palette[0];
+            ctx.globalAlpha = (1 - dist / 115) * 0.06;
             ctx.shadowBlur = 0;
             ctx.lineWidth = 0.75;
             ctx.stroke();

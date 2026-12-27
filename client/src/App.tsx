@@ -2,14 +2,10 @@ import React, { useState, Suspense } from 'react';
 import { SocketProvider } from './context/SocketContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DashboardProvider, useDashboard } from './contexts/DashboardContext';
-import { Sidebar } from './components/Sidebar/Sidebar';
-import { Topbar } from './components/Topbar/Topbar';
-import { StatsWidget } from './components/Widgets/StatsWidget';
-import { AdvanceDeclineWidget } from './components/Widgets/AdvanceDeclineWidget';
-import { TopMoversWidget } from './components/Widgets/TopMoversWidget';
-import { SectorPulseWidget } from './components/Widgets/SectorPulseWidget';
-import { LiveNewsWidget } from './components/Widgets/LiveNewsWidget';
-import { WatchlistWidget } from './components/Widgets/WatchlistWidget';
+import { ThreeHorizonScene } from './components/Spatial3D/ThreeHorizonScene';
+import { TopCommandIsland } from './components/Spatial3D/TopCommandIsland';
+import { SpatialDock } from './components/Spatial3D/SpatialDock';
+import { SpatialOverview } from './components/Spatial3D/SpatialOverview';
 import { MarketTableWidget } from './components/Widgets/MarketTableWidget';
 
 // Code-split dynamic imports for non-initial heavy tabs
@@ -29,9 +25,8 @@ import { useAlerts } from './hooks/useAlerts';
 import { FundamentalsModal } from './components/FundamentalsModal/FundamentalsModal';
 import { AnnouncementModal } from './components/Announcement/AnnouncementModal';
 import { useStocks } from './hooks/useStocks';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { MaintenanceCountdown, TARGET_LAUNCH_TIME } from './components/Maintenance/MaintenanceCountdown';
-import { AnimatedBackground } from './components/AnimatedBackground/AnimatedBackground';
 import { AIChat } from './components/AIChat/AIChat';
 
 import { motion, AnimatePresence } from 'framer-motion';
@@ -163,35 +158,31 @@ function getTabHeader(tab: string, advancers: number, decliners: number, total: 
 }
 
 function AppContent() {
-  const { preferences, toggleWidget, activeTab, isCustomizing, setIsCustomizing, searchQuery } = useDashboard();
+  const { preferences, toggleWidget, resetPreferences, activeTab, isCustomizing, setIsCustomizing, searchQuery } = useDashboard();
 
   // Initialize WebSocket and fetch stocks
-  const { allStocks, stats, sectorData, stocks, priceFlash } = useStocks({
+  const { allStocks, stats, sectorData, priceFlash } = useStocks({
     index: 'ALL', priceMin: 0, priceMax: 0, volumeMin: 0, search: searchQuery
   }, 'volume', 'desc');
 
-  const { toasts, alertHistory, dismissToast, clearAll } = useAlerts(allStocks);
+  const { toasts, alertHistory, dismissToast, clearAll, triggerDemoAlert } = useAlerts(allStocks);
 
   const advancers = allStocks.filter(s => s.change >= 0).length;
   const decliners = allStocks.length - advancers;
+  const bullRatio = allStocks.length > 0 ? advancers / allStocks.length : 0.55;
 
   return (
-    <div className="app">
-      <AnimatedBackground />
-      {/* Beast Cinematic Ambient Lighting & Noise Grain */}
+    <div className="app spatial-os-shell">
+      {/* Live 3D Three.js WebGL Horizon */}
+      <ThreeHorizonScene bullRatio={bullRatio} />
       <div className="beast-grain" />
-      <div className="beast-ambient-glow">
-        <div className="glow-orb-1" />
-        <div className="glow-orb-2" />
-        <div className="glow-orb-3" />
-      </div>
 
-      <Sidebar />
-      <div className="main">
-        <Topbar allStocks={allStocks} alertCount={alertHistory.length} />
+      <div className="main spatial-main">
+        {/* Detached Floating Top Command Island */}
+        <TopCommandIsland allStocks={allStocks} alertCount={alertHistory.length} onDemoAlert={triggerDemoAlert} />
 
-        <div className="content">
-          {(() => {
+        <div className="content spatial-content">
+          {activeTab !== 'Overview' && (() => {
             const head = getTabHeader(activeTab, advancers, decliners, allStocks.length);
             return (
               <div className="page-head">
@@ -199,7 +190,7 @@ function AppContent() {
                   <span className="telemetry-dot live" />
                   <span>{head.eyebrow} · {new Date().toLocaleDateString('en-US', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()}</span>
                   <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: 'rgba(255,255,255,0.06)', color: 'var(--cyan)' }}>
-                    LIVE STREAM
+                    SPATIAL STREAM
                   </span>
                 </div>
                 <div className="page-title" style={{ letterSpacing: '-0.025em' }}>
@@ -212,31 +203,23 @@ function AppContent() {
             );
           })()}
 
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, scale: 0.98, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.985, y: -10 }}
+              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
               style={{ width: '100%' }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
                 {activeTab === 'Overview' && (
-                  <>
-                    {preferences.showStats && <StatsWidget stats={stats} />}
-                    {preferences.showAdvanceDecline && <AdvanceDeclineWidget stats={stats} />}
-
-                    <div className="grid-2">
-                      {preferences.showTopMovers && <TopMoversWidget allStocks={allStocks} priceFlash={priceFlash} />}
-                      {preferences.showSectorPulse && <SectorPulseWidget sectorData={sectorData} />}
-                    </div>
-
-                    <div className="grid-2">
-                      {preferences.showLiveNews && <LiveNewsWidget />}
-                      {preferences.showWatchlist && <WatchlistWidget allStocks={allStocks} priceFlash={priceFlash} />}
-                    </div>
-                  </>
+                  <SpatialOverview
+                    allStocks={allStocks}
+                    priceFlash={priceFlash}
+                    sectorData={sectorData}
+                    stats={stats}
+                  />
                 )}
 
                 {activeTab === 'Table' && <MarketTableWidget fullView={true} />}
@@ -255,59 +238,86 @@ function AppContent() {
         </div>
       </div>
 
+      {/* macOS / VisionOS Floating 3D Spring Dock */}
+      <SpatialDock stockCount={allStocks.length} />
+
       {/* Alert Overlay Components: Pop-up toasts + Radar Alert Drawer */}
-      <AlertPanel alerts={alertHistory} onClearAll={clearAll} />
+      <AlertPanel alerts={alertHistory} onClearAll={clearAll} onDemoAlert={triggerDemoAlert} />
       <FundamentalsModal stocks={allStocks} />
       <AlertToast toasts={toasts} onDismiss={dismissToast} />
 
       {/* AI Market Analyst — ARIA */}
       <AIChat />
 
-      {/* Floating Customize Button */}
-      <div
-        className="beast-btn"
-        style={{
-          position: 'fixed',
-          bottom: 20,
-          right: 120,
-          padding: '9px 14px',
-          borderRadius: 12,
-          zIndex: 100,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8
-        }}
-        onClick={() => {
-          audioAlerts.playHapticClick();
-          setIsCustomizing(!isCustomizing);
-        }}
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" /></svg>
-        <span style={{ fontSize: 12, fontWeight: 700 }}>Customize Grid</span>
-      </div>
-
       {/* Customize Panel */}
       {isCustomizing && (
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: -8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
+          exit={{ opacity: 0, scale: 0.95, y: -8 }}
           className="beast-card"
           style={{
             position: 'fixed',
-            bottom: 70,
-            right: 20,
+            top: 84,
+            right: 24,
             padding: 18,
-            width: 260,
-            zIndex: 100
+            width: 268,
+            zIndex: 120,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-1)', letterSpacing: '-0.01em' }}>Terminal Widgets</h3>
-            <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--up)' }}>ACTIVE</span>
+            <h3 style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-1)', fontFamily: 'var(--font-display)' }}>
+              Spatial Widgets
+            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  audioAlerts.playHapticClick();
+                  resetPreferences();
+                }}
+                style={{
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid var(--border-soft)',
+                  color: 'var(--cyan)',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 9999,
+                  cursor: 'pointer',
+                }}
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCustomizing(false)}
+                aria-label="Close widget settings"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-3)',
+                  fontSize: 15,
+                  cursor: 'pointer',
+                  lineHeight: 1,
+                }}
+              >
+                ×
+              </button>
+            </div>
           </div>
           {Object.entries(preferences).map(([key, value]) => (
-            <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, fontSize: 12.5, color: 'var(--text-2)' }}>
+            <div
+              key={key}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 10,
+                fontSize: 12.5,
+                color: 'var(--text-2)',
+              }}
+            >
               <span style={{ fontWeight: 600 }}>{key.replace('show', '')}</span>
               <input
                 type="checkbox"
@@ -366,7 +376,7 @@ function MaintenanceGate({ children }: { children: React.ReactNode }) {
     return Date.now() >= TARGET_LAUNCH_TIME;
   });
 
-  // Strict Total Lockdown: NOT EVEN ADMIN IS PERMITTED IN UNTIL 09:18 AM IST
+  // Strict Total Lockdown: Auto-unlocks Tuesday Dec 29, 2026 at 09:30 AM IST
   if (!isUnlocked) {
     return <MaintenanceCountdown onUnlock={() => setIsUnlocked(true)} />;
   }

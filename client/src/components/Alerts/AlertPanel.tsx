@@ -4,7 +4,7 @@ import type { StockAlert } from '../../types';
 import { formatPrice, formatTime } from '../../utils/formatters';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { audioAlerts } from '../../utils/audioAlerts';
-import { Volume2, VolumeX, Copy, Check, ExternalLink, Zap, Trash2, X, Bell } from 'lucide-react';
+import { Volume2, VolumeX, Copy, Check, ExternalLink, Sparkles, Zap, Trash2, X, Bell } from 'lucide-react';
 import { CyberIcon, CyberIconName } from '../common/CyberIcon';
 import { StockLogo } from '../common/StockLogo';
 import './Alerts.css';
@@ -12,6 +12,7 @@ import './Alerts.css';
 interface AlertPanelProps {
   alerts: StockAlert[];
   onClearAll: () => void;
+  onDemoAlert?: () => void;
 }
 
 function isIndexSymbol(symbol: string): boolean {
@@ -19,7 +20,7 @@ function isIndexSymbol(symbol: string): boolean {
   return s.includes('NIFTY') || s.includes('BANKNIFTY') || s.includes('SENSEX') || s.includes('INDIA VIX');
 }
 
-export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
+export function AlertPanel({ alerts, onClearAll, onDemoAlert }: AlertPanelProps) {
   const { isAlertPanelOpen, setIsAlertPanelOpen, setActiveTab, setSelectedStock } = useDashboard();
   const [filter, setFilter] = useState<'ALL' | 'FNO' | 'INDICES' | 'HIGH' | 'LOW' | 'NEWS' | 'SPIKE'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -137,7 +138,22 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
             {/* Header */}
             <div className="drawer-header">
               <div className="drawer-title">
-                <div className="radar-ping" style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--up)' }} />
+                <svg viewBox="0 0 32 32" className="radar-dish-svg" aria-hidden="true">
+                  <circle cx="16" cy="16" r="14" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+                  <circle cx="16" cy="16" r="8" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+                  <line x1="2" y1="16" x2="30" y2="16" stroke="rgba(255,255,255,0.08)" strokeWidth="0.8" />
+                  <line x1="16" y1="2" x2="16" y2="30" stroke="rgba(255,255,255,0.08)" strokeWidth="0.8" />
+                  <motion.g
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 2.6, repeat: Infinity, ease: 'linear' }}
+                    style={{ transformOrigin: '16px 16px' }}
+                  >
+                    <path d="M16 16 L16 2 A14 14 0 0 1 28 9 Z" fill="var(--up)" fillOpacity="0.28" />
+                    <line x1="16" y1="16" x2="16" y2="2" stroke="var(--up)" strokeWidth="1.5" />
+                  </motion.g>
+                  <circle cx="22" cy="10" r="1.8" fill="var(--cyan)" />
+                  <circle cx="11" cy="21" r="1.5" fill="var(--up)" />
+                </svg>
                 <h1 className="display" style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em' }}>
                   Live Market Radar
                 </h1>
@@ -145,6 +161,21 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
               </div>
 
               <div className="drawer-actions">
+                {onDemoAlert && (
+                  <button
+                    type="button"
+                    className="demo-fx-btn"
+                    onClick={() => {
+                      audioAlerts.playHapticClick();
+                      onDemoAlert();
+                    }}
+                    title="Preview motion-graphics alert pop-up"
+                  >
+                    <Sparkles size={13} />
+                    <span>FX TEST</span>
+                  </button>
+                )}
+
                 {/* Sound Chime Toggle */}
                 <button 
                   className={`icon-action-btn ${!isMuted ? 'active-sound' : ''}`}
