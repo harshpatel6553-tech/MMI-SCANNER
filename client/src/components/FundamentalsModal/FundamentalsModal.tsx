@@ -18,7 +18,7 @@ interface Fundamentals {
 }
 
 export function FundamentalsModal({ stocks }: { stocks: StockData[] }) {
-  const { selectedStock, setSelectedStock, activeTab } = useDashboard();
+  const { selectedStock, setSelectedStock } = useDashboard();
   const [data, setData] = useState<Fundamentals | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,7 +26,7 @@ export function FundamentalsModal({ stocks }: { stocks: StockData[] }) {
   const stockInfo = stocks.find(s => s.symbol === selectedStock);
 
   useEffect(() => {
-    if (!selectedStock || activeTab === 'Charts') return;
+    if (!selectedStock) return;
     let isMounted = true;
     
     setLoading(true);
@@ -51,9 +51,7 @@ export function FundamentalsModal({ stocks }: { stocks: StockData[] }) {
       });
 
     return () => { isMounted = false; };
-  }, [selectedStock, activeTab]);
-
-  if (activeTab === 'Charts') return null;
+  }, [selectedStock]);
 
   return (
     <AnimatePresence>

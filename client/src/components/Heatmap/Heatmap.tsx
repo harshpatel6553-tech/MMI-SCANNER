@@ -29,7 +29,7 @@ export function Heatmap({ stocks }: HeatmapProps) {
   const [sizingMode, setSizingMode] = useState<'dynamic' | 'equal'>('dynamic');
   const [search, setSearch] = useState<string>('');
 
-  const { setActiveTab, setChartSymbol } = useDashboard();
+  const { setSelectedStock } = useDashboard();
 
   // 1. Filter stocks by index & local search query
   const filteredStocks = useMemo(() => {
@@ -93,8 +93,7 @@ export function Heatmap({ stocks }: HeatmapProps) {
 
   const handleTileClick = (symbol: string) => {
     audioAlerts.playClickHaptic();
-    setChartSymbol(symbol);
-    setActiveTab('Charts');
+    setSelectedStock(symbol);
   };
 
   // Render an individual stock tile (Zero-jitter, pure CSS hover)
@@ -110,7 +109,7 @@ export function Heatmap({ stocks }: HeatmapProps) {
           isLarge ? 'weighted-large' : ''
         }`}
         onClick={() => handleTileClick(stock.symbol)}
-        title={`Click to open ${stock.symbol} chart`}
+        title={`Click to inspect ${stock.symbol}`}
       >
         {/* Top: Logo + Symbol + Volume Spike */}
         <div className="heatmap-tile-top">
@@ -178,7 +177,7 @@ export function Heatmap({ stocks }: HeatmapProps) {
             </div>
           )}
           <div className="heatmap-tooltip-hint">
-            <CyberIcon name="charts" size={12} /> Click to open Interactive Pro Chart
+            <CyberIcon name="charts" size={12} /> Click to inspect stock details
           </div>
         </div>
       </div>

@@ -7,16 +7,11 @@ export const PATH_TO_TAB: Record<string, string> = {
   '/table': 'Table',
   '/heatmap': 'Heatmap',
   '/sectors': 'Sectors',
-  '/charts': 'Charts',
   '/technical': 'Technical',
   '/watchlist': 'Watchlist',
   '/news': 'LiveNews',
   '/results': 'Results',
-  '/promoter': 'Promoter',
-  '/smart-money': 'Promoter',
   '/papertrading': 'PaperTrading',
-  '/options-lens': 'OptionsLens',
-  '/fno': 'OptionsLens',
   '/admin': 'Admin',
 };
 
@@ -25,13 +20,10 @@ export const TAB_TO_PATH: Record<string, string> = {
   'Table': '/table',
   'Heatmap': '/heatmap',
   'Sectors': '/sectors',
-  'Charts': '/charts',
-  'OptionsLens': '/options-lens',
   'Technical': '/technical',
   'Watchlist': '/watchlist',
   'LiveNews': '/news',
   'Results': '/results',
-  'Promoter': '/promoter',
   'PaperTrading': '/papertrading',
   'Admin': '/admin',
 };
@@ -68,8 +60,6 @@ interface DashboardContextType {
   setSearchQuery: (query: string) => void;
   selectedStock: string | null;
   setSelectedStock: (symbol: string | null) => void;
-  chartSymbol: string;
-  setChartSymbol: (symbol: string) => void;
   isAlertPanelOpen: boolean;
   setIsAlertPanelOpen: (open: boolean) => void;
 }
@@ -95,7 +85,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [activeTab, setActiveTabState] = useState(getInitialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStock, setSelectedStock] = useState<string | null>(null);
-  const [chartSymbol, setChartSymbol] = useState<string>('RELIANCE');
   const [isAlertPanelOpen, setIsAlertPanelOpen] = useState(false);
 
   // Synchronize state when browser URL changes (back/forward or direct link)
@@ -127,7 +116,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const resetPreferences = () => setPreferences(DEFAULT_PREFERENCES);
 
   return (
-    <DashboardContext.Provider value={{ preferences, toggleWidget, resetPreferences, isCustomizing, setIsCustomizing, activeTab, setActiveTab, searchQuery, setSearchQuery, selectedStock, setSelectedStock, chartSymbol, setChartSymbol, isAlertPanelOpen, setIsAlertPanelOpen }}>
+    <DashboardContext.Provider value={{ preferences, toggleWidget, resetPreferences, isCustomizing, setIsCustomizing, activeTab, setActiveTab, searchQuery, setSearchQuery, selectedStock, setSelectedStock, isAlertPanelOpen, setIsAlertPanelOpen }}>
       {children}
     </DashboardContext.Provider>
   );

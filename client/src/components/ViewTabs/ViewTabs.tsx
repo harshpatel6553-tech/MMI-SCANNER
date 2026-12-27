@@ -3,8 +3,8 @@ import { CyberIcon, CyberIconName } from '../common/CyberIcon';
 import './ViewTabs.css';
 
 interface ViewTabsProps {
-  activeTab: 'table' | 'heatmap' | 'sectors' | 'watchlist' | 'news' | 'technical' | 'results' | 'paper' | 'promoter';
-  onTabChange: (tab: 'table' | 'heatmap' | 'sectors' | 'watchlist' | 'news' | 'technical' | 'results' | 'paper' | 'promoter') => void;
+  activeTab: 'table' | 'heatmap' | 'sectors' | 'watchlist' | 'news' | 'technical' | 'results' | 'paper';
+  onTabChange: (tab: 'table' | 'heatmap' | 'sectors' | 'watchlist' | 'news' | 'technical' | 'results' | 'paper') => void;
   watchlistCount?: number;
 }
 
@@ -16,8 +16,7 @@ const tabs: { key: ViewTabsProps['activeTab']; label: string; icon: CyberIconNam
   { key: 'watchlist', label: 'Watchlist', icon: 'watchlist' },
   { key: 'news', label: 'Live News', icon: 'livenews' },
   { key: 'results', label: 'Results', icon: 'results' },
-  { key: 'paper', label: 'Paper Trading', icon: 'papertrading' },
-  { key: 'promoter', label: 'Promoter Watch', icon: 'promoter' }
+  { key: 'paper', label: 'Paper Trading', icon: 'papertrading' }
 ];
 
 export function ViewTabs({ activeTab, onTabChange, watchlistCount = 0 }: ViewTabsProps) {

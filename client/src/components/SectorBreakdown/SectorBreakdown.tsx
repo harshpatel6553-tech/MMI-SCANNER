@@ -23,7 +23,7 @@ interface SectorBreakdownProps {
 export function SectorBreakdown({ sectorData }: SectorBreakdownProps) {
   const [expandedSector, setExpandedSector] = useState<string | null>(null);
   const [sectorSearch, setSectorSearch] = useState<string>('');
-  const { setActiveTab, setChartSymbol } = useDashboard();
+  const { setSelectedStock } = useDashboard();
   const navigate = useNavigate();
 
   const sortedSectors = useMemo(() => {
@@ -170,11 +170,10 @@ export function SectorBreakdown({ sectorData }: SectorBreakdownProps) {
                           key={stock.symbol} 
                           onClick={() => {
                             audioAlerts.playClickHaptic();
-                            setChartSymbol(stock.symbol);
-                            setActiveTab('Charts');
+                            setSelectedStock(stock.symbol);
                           }}
                           className="sector-stock-row"
-                          title={`Open ${stock.symbol} in Pro Charts`}
+                          title={`Inspect ${stock.symbol}`}
                         >
                           <div className="sector-stock-meta">
                             <span className="stock-sym">{stock.symbol}</span>

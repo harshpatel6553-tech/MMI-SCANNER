@@ -20,7 +20,7 @@ function isIndexSymbol(symbol: string): boolean {
 }
 
 export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
-  const { isAlertPanelOpen, setIsAlertPanelOpen, setActiveTab, setChartSymbol, setSelectedStock } = useDashboard();
+  const { isAlertPanelOpen, setIsAlertPanelOpen, setActiveTab, setSelectedStock } = useDashboard();
   const [filter, setFilter] = useState<'ALL' | 'FNO' | 'INDICES' | 'HIGH' | 'LOW' | 'NEWS' | 'SPIKE'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [isMuted, setIsMuted] = useState(audioAlerts.getIsMuted());
@@ -50,15 +50,7 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
 
   const handleCardClick = (sym: string) => {
     audioAlerts.playHapticClick();
-    setChartSymbol(sym);
     setSelectedStock(sym);
-    setActiveTab('Charts');
-    setIsAlertPanelOpen(false);
-  };
-
-  const handleFnoClick = (_strike?: number) => {
-    audioAlerts.playHapticClick();
-    setActiveTab('OptionsLens');
     setIsAlertPanelOpen(false);
   };
 
@@ -312,8 +304,8 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
                           exit={{ opacity: 0, x: -16, scale: 0.95 }}
                           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                           className={`alert-card ${isCall ? 'fno-ceiling' : 'fno-floor'}`}
-                          onClick={() => handleFnoClick(alert.strike)}
-                          title="Click to inspect strike in Options Lens"
+                          onClick={() => handleCardClick(alert.symbol || 'NIFTY')}
+                          title="Click to inspect alert"
                           style={{ position: 'relative', overflow: 'hidden', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}
                         >
                           <div className="alert-light-streak" />
@@ -350,10 +342,10 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
                               className="fno-strike-btn"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleFnoClick(alert.strike);
+                                handleCardClick(alert.symbol || 'NIFTY');
                               }}
                             >
-                              <span>{alert.strike ? `Inspect Strike ${alert.strike}` : 'Inspect Options Lens'}</span>
+                              <span>{alert.strike ? `Strike ${alert.strike}` : 'Inspect Alert'}</span>
                               <ExternalLink size={11} />
                             </button>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -386,7 +378,7 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
                         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                         className={`alert-card ${typeClass}`}
                         onClick={() => isNews ? handleNewsClick() : handleCardClick(alert.symbol)}
-                        title={isNews ? "Click to open Live Breaking News Feed" : "Click to open interactive chart"}
+                        title={isNews ? "Click to open Live Breaking News Feed" : "Click to inspect stock details"}
                         style={{ position: 'relative', overflow: 'hidden', flexShrink: 0 }}
                       >
                         <div className="alert-light-streak" />
@@ -475,7 +467,7 @@ export function AlertPanel({ alerts, onClearAll }: AlertPanelProps) {
                         </div>
 
                         <div className="card-hover-action">
-                          <span>{isNews ? 'OPEN LIVE NEWS WIRE' : 'OPEN CHART'} <ExternalLink size={11} /></span>
+                          <span>{isNews ? 'OPEN LIVE NEWS WIRE' : 'VIEW DETAILS'} <ExternalLink size={11} /></span>
                         </div>
                       </motion.div>
                     );

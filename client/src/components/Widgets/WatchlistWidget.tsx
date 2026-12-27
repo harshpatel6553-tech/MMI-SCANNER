@@ -28,7 +28,7 @@ function WatchlistWithHook() {
 }
 
 function WatchlistContent({ allStocks }: { allStocks: StockData[]; priceFlash?: Map<string, 'up' | 'down'> }) {
-  const { setActiveTab, setChartSymbol } = useDashboard();
+  const { setActiveTab, setSelectedStock } = useDashboard();
   const { isWatchlisted, watchlist, toggle: toggleWatchlist } = useWatchlist();
   
   const defaultSymbols = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'WIPRO'];
@@ -47,7 +47,7 @@ function WatchlistContent({ allStocks }: { allStocks: StockData[]; priceFlash?: 
                 <span className="bento-card-title">Quick Watchlist</span>
                 <span className="bento-pinned-badge num tabular-nums">{watch.length} PINNED</span>
               </div>
-              <div className="bento-card-subtitle">One-click fast switching to interactive pro charting</div>
+              <div className="bento-card-subtitle">Quick access to pinned equities and live pricing</div>
             </div>
           </div>
 
@@ -77,10 +77,9 @@ function WatchlistContent({ allStocks }: { allStocks: StockData[]; priceFlash?: 
                   transition={{ delay: idx * 0.04, duration: 0.25 }}
                   onClick={() => {
                     audioAlerts.playClickHaptic();
-                    setChartSymbol(w.symbol);
-                    setActiveTab('Charts');
+                    setSelectedStock(w.symbol);
                   }}
-                  title={`Open ${w.symbol} interactive chart`}
+                  title={`Inspect ${w.symbol} fundamentals`}
                 >
                   <button
                     type="button"

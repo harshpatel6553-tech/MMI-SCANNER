@@ -28,7 +28,7 @@ function TopMoversWithHook() {
 
 function TopMoversContent({ allStocks, priceFlash }: { allStocks: StockData[]; priceFlash: Map<string, 'up' | 'down'> }) {
   const [tab, setTab] = useState<'gainers' | 'losers'>('gainers');
-  const { setChartSymbol, setActiveTab } = useDashboard();
+  const { setSelectedStock } = useDashboard();
 
   const sorted = [...allStocks].sort((a, b) => tab === 'gainers' ? b.changePercent - a.changePercent : a.changePercent - b.changePercent);
   const top5 = sorted.slice(0, 5);
@@ -92,10 +92,9 @@ function TopMoversContent({ allStocks, priceFlash }: { allStocks: StockData[]; p
                     transition={{ delay: idx * 0.04, duration: 0.25 }}
                     onClick={() => {
                       audioAlerts.playClickHaptic();
-                      setChartSymbol(g.symbol);
-                      setActiveTab('Charts');
+                      setSelectedStock(g.symbol);
                     }}
-                    title={`Click to analyze ${g.symbol} chart`}
+                    title={`Click to inspect ${g.symbol}`}
                   >
                     <div className="mover-identity-group">
                       <StockLogo symbol={g.symbol} name={g.name} size={26} className="shrink-0" />

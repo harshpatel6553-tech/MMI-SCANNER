@@ -288,7 +288,7 @@ export function Login() {
           </div>
           <div className="telemetry-pill">
             <span className="dot emerald" />
-            <span>F&O Smart Money Engine</span>
+            <span>Institutional Volume Radar</span>
           </div>
           <div className="telemetry-pill">
             <span className="dot amber" />

@@ -33,7 +33,7 @@ function getMarketCountdown(isOpen: boolean): string {
 }
 
 export function Topbar({ allStocks, alertCount }: TopbarProps) {
-  const { searchQuery, setSearchQuery, setSelectedStock, activeTab, setChartSymbol, isAlertPanelOpen, setIsAlertPanelOpen } = useDashboard();
+  const { searchQuery, setSearchQuery, setSelectedStock, isAlertPanelOpen, setIsAlertPanelOpen } = useDashboard();
   const { nifty50, bankNifty, sensex, flashes } = useIndices(allStocks);
   const [time, setTime] = useState('');
   const [isMuted, setIsMuted] = useState(audioAlerts.getIsMuted());
@@ -46,11 +46,7 @@ export function Topbar({ allStocks, alertCount }: TopbarProps) {
       icon: <ArrowRight size={16} />,
       action: () => {
         audioAlerts.playHapticClick();
-        if (activeTab === 'Charts') {
-          setChartSymbol(stock.symbol);
-        } else {
-          setSelectedStock(stock.symbol);
-        }
+        setSelectedStock(stock.symbol);
       },
     }));
     items.unshift({
@@ -64,7 +60,7 @@ export function Topbar({ allStocks, alertCount }: TopbarProps) {
       },
     });
     return items;
-  }, [allStocks, setSearchQuery, setSelectedStock, activeTab, setChartSymbol]);
+  }, [allStocks, setSearchQuery, setSelectedStock]);
 
   useEffect(() => {
     const tick = () => {

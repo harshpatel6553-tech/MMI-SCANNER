@@ -48,7 +48,7 @@ function formatIndexDelta(item?: StockData) {
 }
 
 export function HeaderIndices({ nifty50, bankNifty, sensex, flashes }: HeaderIndicesProps) {
-  const { setChartSymbol, setActiveTab } = useDashboard();
+  const { setSelectedStock } = useDashboard();
 
   const niftyDelta = formatIndexDelta(nifty50);
   const bankDelta = formatIndexDelta(bankNifty);
@@ -61,8 +61,7 @@ export function HeaderIndices({ nifty50, bankNifty, sensex, flashes }: HeaderInd
         className={`header-index-chip ${niftyDelta.isUp ? 'is-up' : 'is-down'} ${flashes?.nifty ? `flash-${flashes.nifty}` : ''}`}
         onClick={() => {
           audioAlerts.playClickHaptic();
-          setChartSymbol('NIFTY 50');
-          setActiveTab('Charts');
+          setSelectedStock('NIFTY 50');
         }}
         title={`NIFTY 50: ₹${nifty50?.price?.toFixed(2) || '---'} (${niftyDelta.pts} pts) | High ₹${nifty50?.dayHigh?.toFixed(2) || '---'} | Low ₹${nifty50?.dayLow?.toFixed(2) || '---'}`}
       >
@@ -94,8 +93,7 @@ export function HeaderIndices({ nifty50, bankNifty, sensex, flashes }: HeaderInd
         className={`header-index-chip ${bankDelta.isUp ? 'is-up' : 'is-down'} ${flashes?.bank ? `flash-${flashes.bank}` : ''}`}
         onClick={() => {
           audioAlerts.playClickHaptic();
-          setChartSymbol('BANKNIFTY');
-          setActiveTab('Charts');
+          setSelectedStock('BANKNIFTY');
         }}
         title={`BANK NIFTY: ₹${bankNifty?.price?.toFixed(2) || '---'} (${bankDelta.pts} pts) | High ₹${bankNifty?.dayHigh?.toFixed(2) || '---'} | Low ₹${bankNifty?.dayLow?.toFixed(2) || '---'}`}
       >
@@ -127,8 +125,7 @@ export function HeaderIndices({ nifty50, bankNifty, sensex, flashes }: HeaderInd
         className={`header-index-chip ${sensexDelta.isUp ? 'is-up' : 'is-down'} ${flashes?.sensex ? `flash-${flashes.sensex}` : ''}`}
         onClick={() => {
           audioAlerts.playClickHaptic();
-          setChartSymbol('SENSEX');
-          setActiveTab('Charts');
+          setSelectedStock('SENSEX');
         }}
         title={`SENSEX: ₹${sensex?.price?.toFixed(2) || '---'} (${sensexDelta.pts} pts) | High ₹${sensex?.dayHigh?.toFixed(2) || '---'} | Low ₹${sensex?.dayLow?.toFixed(2) || '---'}`}
       >

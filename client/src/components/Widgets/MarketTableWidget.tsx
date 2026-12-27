@@ -25,7 +25,7 @@ interface MarketTableWidgetProps {
 }
 
 export function MarketTableWidget({ fullView = false, watchlistOnly = false }: MarketTableWidgetProps) {
-  const { searchQuery, setChartSymbol, setActiveTab } = useDashboard();
+  const { searchQuery, setSelectedStock, setActiveTab } = useDashboard();
   const { isWatchlisted, toggle: toggleWatchlist } = useWatchlist();
   
   const [indexScope, setIndexScope] = useState<'ALL' | 'NIFTY50' | 'NIFTY500'>('ALL');
@@ -212,8 +212,7 @@ export function MarketTableWidget({ fullView = false, watchlistOnly = false }: M
                       className="sym-cell" 
                       onClick={() => { 
                         audioAlerts.playClickHaptic();
-                        setChartSymbol(r.symbol); 
-                        setActiveTab('Charts'); 
+                        setSelectedStock(r.symbol);
                       }}
                     >
                       <div className="sym-flex-wrap" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

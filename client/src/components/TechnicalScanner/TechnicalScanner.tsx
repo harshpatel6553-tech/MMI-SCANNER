@@ -53,7 +53,7 @@ export function TechnicalScanner() {
   const [sortBy, setSortBy] = useState<'change' | 'volume' | 'rsi'>('change');
 
   const { allStocks } = useStocks({ index: indexScope, priceMin: 0, priceMax: 0, volumeMin: 0, search: '' }, 'volume', 'desc');
-  const { setSelectedStock, setChartSymbol, setActiveTab } = useDashboard();
+  const { setSelectedStock } = useDashboard();
 
   // Helper to toggle a single condition
   const toggleCondition = (key: keyof ConditionState) => {
@@ -136,8 +136,6 @@ export function TechnicalScanner() {
   const handleRowClick = (sym: string) => {
     audioAlerts.playClickHaptic();
     setSelectedStock(sym);
-    setChartSymbol(sym);
-    setActiveTab('Charts');
   };
 
   return (

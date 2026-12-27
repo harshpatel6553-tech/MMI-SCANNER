@@ -6,7 +6,6 @@ import { Sidebar } from './components/Sidebar/Sidebar';
 import { Topbar } from './components/Topbar/Topbar';
 import { StatsWidget } from './components/Widgets/StatsWidget';
 import { AdvanceDeclineWidget } from './components/Widgets/AdvanceDeclineWidget';
-import { SmartMoneyRadarWidget } from './components/Widgets/SmartMoneyRadarWidget';
 import { TopMoversWidget } from './components/Widgets/TopMoversWidget';
 import { SectorPulseWidget } from './components/Widgets/SectorPulseWidget';
 import { LiveNewsWidget } from './components/Widgets/LiveNewsWidget';
@@ -19,11 +18,8 @@ const SectorBreakdown = React.lazy(() => import('./components/SectorBreakdown/Se
 const TechnicalScanner = React.lazy(() => import('./components/TechnicalScanner/TechnicalScanner').then(m => ({ default: m.TechnicalScanner })));
 const LiveNewsFeed = React.lazy(() => import('./components/LiveNewsFeed/LiveNewsFeed').then(m => ({ default: m.LiveNewsFeed })));
 const EarningsResults = React.lazy(() => import('./components/EarningsResults/EarningsResults').then(m => ({ default: m.EarningsResults })));
-const PromoterWatch = React.lazy(() => import('./components/PromoterWatch/PromoterWatch'));
 const PaperTradingDashboard = React.lazy(() => import('./components/PaperTrading/PaperTradingDashboard').then(m => ({ default: m.PaperTradingDashboard })));
 const AdminDashboard = React.lazy(() => import('./components/AdminDashboard/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const ChartView = React.lazy(() => import('./components/ChartView/ChartView').then(m => ({ default: m.ChartView })));
-const FnOCommandCenter = React.lazy(() => import('./components/FnOCommandCenter/FnOCommandCenter'));
 const Login = React.lazy(() => import('./components/Login/Login'));
 const Paywall = React.lazy(() => import('./components/Paywall/Paywall'));
 
@@ -85,14 +81,6 @@ function getTabHeader(tab: string, advancers: number, decliners: number, total: 
           </>
         )
       };
-    case 'OptionsLens':
-      return {
-        eyebrow: 'DERIVATIVES TELEMETRY',
-        title: 'Options Lens - F&O Command Center',
-        sub: (
-          <>Live NSE Option Chain, Expected Range, Max Pain, Overlaid Strike OI profile & Big Money institutional alerts.</>
-        )
-      };
     case 'Table':
       return {
         eyebrow: 'EQUITY SCREENER',
@@ -149,14 +137,6 @@ function getTabHeader(tab: string, advancers: number, decliners: number, total: 
           <>Live earnings declarations, quarterly profit margin beats/misses, and expected corporate reporting calendar.</>
         )
       };
-    case 'Promoter':
-      return {
-        eyebrow: 'INSTITUTIONAL CAPITAL FLOW',
-        title: 'Smart Money & Institutional Radar',
-        sub: (
-          <>Where institutional buyers (FIIs, DIIs, Mutual Funds & Sovereign Funds) are putting their money and from where they are removing funds.</>
-        )
-      };
     case 'PaperTrading':
       return {
         eyebrow: 'SIMULATION TERMINAL',
@@ -210,8 +190,8 @@ function AppContent() {
       <div className="main">
         <Topbar allStocks={allStocks} alertCount={alertHistory.length} />
 
-        <div className="content" style={activeTab === 'Charts' ? { padding: 0, overflow: 'hidden', height: '100%' } : {}}>
-          {activeTab !== 'Charts' && (() => {
+        <div className="content">
+          {(() => {
             const head = getTabHeader(activeTab, advancers, decliners, allStocks.length);
             return (
               <div className="page-head">
@@ -242,14 +222,10 @@ function AppContent() {
               style={{ width: '100%' }}
             >
               <Suspense fallback={<TabLoadingFallback />}>
-                {activeTab === 'Charts' && <ChartView allStocks={allStocks} priceFlash={priceFlash} />}
-                {activeTab === 'OptionsLens' && <FnOCommandCenter />}
-
                 {activeTab === 'Overview' && (
                   <>
                     {preferences.showStats && <StatsWidget stats={stats} />}
                     {preferences.showAdvanceDecline && <AdvanceDeclineWidget stats={stats} />}
-                    <SmartMoneyRadarWidget />
 
                     <div className="grid-2">
                       {preferences.showTopMovers && <TopMoversWidget allStocks={allStocks} priceFlash={priceFlash} />}
@@ -270,7 +246,6 @@ function AppContent() {
                 {activeTab === 'Watchlist' && <MarketTableWidget fullView={true} watchlistOnly={true} />}
                 {activeTab === 'LiveNews' && <LiveNewsFeed />}
                 {activeTab === 'Results' && <EarningsResults />}
-                {activeTab === 'Promoter' && <PromoterWatch stocks={allStocks} />}
                 {activeTab === 'PaperTrading' && <PaperTradingDashboard />}
                 {activeTab === 'Admin' && <AdminDashboard />}
               </Suspense>
@@ -415,14 +390,10 @@ export default function App() {
                 <Route path="/table" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/heatmap" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/sectors" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
-                <Route path="/charts" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
-                <Route path="/options-lens" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
-                <Route path="/fno" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/technical" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/watchlist" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/news" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/results" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
-                <Route path="/promoter" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/papertrading" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><AppContent /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -39,19 +39,15 @@ function getToastLabel(alertType: StockAlert['alertType']): string {
 }
 
 export function AlertToast({ toasts, onDismiss }: AlertToastProps) {
-  const { setActiveTab, setChartSymbol, setSelectedStock, isAlertPanelOpen } = useDashboard();
+  const { setActiveTab, setSelectedStock, isAlertPanelOpen } = useDashboard();
 
   const handleToastClick = (toast: Toast, e: React.MouseEvent) => {
     e.stopPropagation();
     audioAlerts.playHapticClick();
     if (toast.alertType === 'NEWS') {
       setActiveTab('LiveNews');
-    } else if (toast.alertType === 'FNO_OI') {
-      setActiveTab('OptionsLens');
     } else {
-      setChartSymbol(toast.symbol);
-      setSelectedStock(toast.symbol);
-      setActiveTab('Charts');
+      setSelectedStock(toast.symbol || 'NIFTY');
     }
   };
 
@@ -222,9 +218,7 @@ export function AlertToast({ toasts, onDismiss }: AlertToastProps) {
                 <span className="font-mono">
                   {toast.alertType === 'NEWS'
                     ? 'CLICK TO VIEW LIVE NEWS FEED'
-                    : toast.alertType === 'FNO_OI'
-                    ? 'CLICK TO INSPECT F&O OPTIONS LENS'
-                    : 'CLICK TO INSPECT REAL-TIME CHART'}
+                    : 'CLICK TO INSPECT STOCK DETAILS'}
                 </span>
                 <ExternalLink size={10} />
               </div>

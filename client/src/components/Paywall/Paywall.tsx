@@ -60,11 +60,11 @@ const TIERS: PlanTier[] = [
 ];
 
 const FEATURES = [
-  { title: 'Real-time F&O Command Center', desc: 'NSE Option Chain, Greeks, Max Pain & Range telemetry' },
-  { title: 'Overlaid OI Profile Bars', desc: 'Direct on-chart horizontal open interest strike visualization' },
-  { title: '5-Minute Smart Money Alerts', desc: 'Institutional delta spike detector for 50K+ contract moves' },
   { title: '500+ NSE Stock Screener', desc: 'Day High/Low breakouts, volume pressure & relative volume' },
+  { title: 'Sector Rotation & Heatmap', desc: 'Live sector breadth and treemap market performance telemetry' },
+  { title: 'Technical Quant Scanner', desc: 'Automated MACD, RSI momentum & EMA trend setups' },
   { title: 'Real-time News Alpha Wire', desc: 'Corporate filings, block deals & algorithmic sentiment scoring' },
+  { title: 'Paper Trading Simulator', desc: 'Risk-free strategy execution with live LTP & P&L tracking' },
   { title: 'Zero Broker Credentials Needed', desc: 'Direct exchange telemetry with 100% data privacy' },
 ];
 
