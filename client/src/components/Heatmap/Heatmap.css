@@ -661,8 +661,11 @@
   justify-content: center;
   height: 320px;
   gap: 12px;
-  color: #64748b;
+  color: var(--text-2, #94a3b8);
   font-size: 14px;
+  background: var(--ui-core-bg, rgba(10, 15, 26, 0.78));
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.16));
+  border-radius: 16px;
 }
 
 /* Responsive adjustments */

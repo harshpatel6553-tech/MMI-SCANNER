@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSocketContext } from '../context/SocketContext';
 import { fetchApi } from '../utils/apiClient';
+import { matchesIndexFilter } from '../utils/formatters';
 import type { StockData, FilterOptions, SortField, SortOrder } from '../types';
 
 export function useStocks(
@@ -189,7 +190,7 @@ export function useStocks(
 
     // Filter by index
     if (filters.index !== 'ALL') {
-      result = result.filter(s => s.indexName === filters.index);
+      result = result.filter(s => matchesIndexFilter(s.indexName, filters.index));
     }
 
     // Filter by search

@@ -52,3 +52,24 @@ export function formatMarketCap(cap: number): string {
   }
   return '\u20B9' + cap.toLocaleString('en-IN');
 }
+
+/** Normalize index identifiers such as "NIFTY 50" / "NIFTY50" into canonical keys. */
+export function normalizeIndexName(indexName?: string): string {
+  return (indexName || '').replace(/\s+/g, '').toUpperCase();
+}
+
+/** Match a stock's indexName against UI index filter tabs cleanly across API/socket format variants. */
+export function matchesIndexFilter(
+  indexName: string | undefined,
+  filter: 'ALL' | 'NIFTY50' | 'NIFTY500' | 'INDEX',
+  options?: { excludeIndicesInAll?: boolean }
+): boolean {
+  const norm = normalizeIndexName(indexName);
+  if (filter === 'ALL') {
+    return options?.excludeIndicesInAll ? norm !== 'INDEX' : true;
+  }
+  if (filter === 'NIFTY500') {
+    return norm === 'NIFTY500' || norm === 'NIFTY50';
+  }
+  return norm === filter;
+}

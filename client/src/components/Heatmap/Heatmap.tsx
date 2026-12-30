@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { StockData } from '../../types';
-import { formatPrice, formatVolume, formatPercent } from '../../utils/formatters';
+import { formatPrice, formatVolume, formatPercent, matchesIndexFilter, normalizeIndexName } from '../../utils/formatters';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { audioAlerts } from '../../utils/audioAlerts';
 import { StockLogo } from '../common/StockLogo';
@@ -33,12 +33,9 @@ export function Heatmap({ stocks }: HeatmapProps) {
 
   // 1. Filter stocks by index & local search query
   const filteredStocks = useMemo(() => {
-    let list = stocks;
-    if (indexFilter !== 'ALL') {
-      list = stocks.filter(s => s.indexName === indexFilter);
-    } else {
-      list = stocks.filter(s => s.indexName !== 'INDEX');
-    }
+    let list = stocks.filter(s =>
+      matchesIndexFilter(s.indexName, indexFilter, { excludeIndicesInAll: true })
+    );
 
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -195,7 +192,7 @@ export function Heatmap({ stocks }: HeatmapProps) {
               className={`heatmap-tab-btn ${indexFilter === 'ALL' ? 'active' : ''}`}
               onClick={() => { audioAlerts.playClickHaptic(); setIndexFilter('ALL'); }}
             >
-              All Stocks ({stocks.filter(s => s.indexName !== 'INDEX').length})
+              All Stocks ({stocks.filter(s => normalizeIndexName(s.indexName) !== 'INDEX').length})
             </button>
             <button
               className={`heatmap-tab-btn ${indexFilter === 'NIFTY50' ? 'active' : ''}`}
